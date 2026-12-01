@@ -30,6 +30,17 @@ jobs:
         run: .\.venv-x64\Scripts\python.exe -E -s -B -m unittest discover -s tests -v
       - name: Test native logic
         run: dotnet test tests-dotnet\Reminders.Tests\Reminders.Tests.csproj --nologo
+      - name: Install ARM64 C++ redistributable build files
+        shell: pwsh
+        run: |
+          $installerRoot = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $installation = & "$installerRoot\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $installation) { throw 'Visual Studio C++ Build Tools were not found.' }
+          $arguments = "modify --installPath `"$installation`" --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --quiet --norestart"
+          $process = Start-Process "$installerRoot\setup.exe" -ArgumentList $arguments -Wait -PassThru
+          if ($process.ExitCode -notin @(0, 3010)) {
+            throw "ARM64 C++ tooling installation failed with exit code $($process.ExitCode)."
+          }
       - name: Build both portable downloads
         shell: pwsh
         run: .\scripts\Build-Release.ps1
