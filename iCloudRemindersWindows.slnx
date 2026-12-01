@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Reminders.App/Reminders.App.csproj" />
+    <Project Path="src/Reminders.Core/Reminders.Core.csproj" />
+    <Project Path="src/Reminders.Infrastructure/Reminders.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests-dotnet/">
+    <Project Path="tests-dotnet/Reminders.Tests/Reminders.Tests.csproj" />
+  </Folder>
+</Solution>

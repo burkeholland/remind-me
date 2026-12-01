@@ -1,0 +1,42 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.13.7
+      - name: Set up the standalone x64 Python runtime
+        run: |
+          uv python install 3.12.16
+          uv venv --python 3.12.16 .venv-x64
+      - name: Install worker dependencies
+        run: uv pip install --python .venv-x64\Scripts\python.exe -r worker\requirements-lock.txt
+      - name: Test worker
+        run: .\.venv-x64\Scripts\python.exe -E -s -B -m unittest discover -s tests -v
+      - name: Test native logic
+        run: dotnet test tests-dotnet\Reminders.Tests\Reminders.Tests.csproj --nologo
+      - name: Build both portable downloads
+        shell: pwsh
+        run: .\scripts\Build-Release.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RemindMe-windows
+          path: |
+            artifacts/release/0.1.0/*.zip
+            artifacts/release/0.1.0/*.sha256
+          if-no-files-found: error

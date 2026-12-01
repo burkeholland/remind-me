@@ -1,0 +1,1402 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="Reminders_App.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:core="using:Reminders.Core"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:Reminders_App"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    RequestedTheme="Light"
+    mc:Ignorable="d">
+    <Page.Resources>
+        <local:BoolToVisibilityConverter x:Key="Visible" />
+        <local:BoolToVisibilityConverter x:Key="Hidden" Invert="True" />
+        <local:BoolToSymbolConverter x:Key="CompletionSymbol" />
+        <local:CompletionOpacityConverter x:Key="CompletionOpacity" />
+        <local:CompletionDecorationConverter x:Key="CompletionDecoration" />
+        <local:BoolToBrushConverter
+            x:Key="CompletionBackground"
+            FalseColor="#FFFFFF"
+            TrueColor="#2563EB" />
+        <local:BoolToBrushConverter
+            x:Key="SyncIndicator"
+            FalseColor="#D97706"
+            TrueColor="#16A34A" />
+        <local:BoolToBrushConverter
+            x:Key="ListRowBackground"
+            FalseColor="#00FFFFFF"
+            TrueColor="#E2E8F0" />
+
+        <Style x:Key="FlatTileButtonStyle" TargetType="Button">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="CornerRadius" Value="14" />
+        </Style>
+
+        <Style x:Key="RowHitButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <ContentPresenter
+                                Padding="{TemplateBinding Padding}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="ActiveReminderRowTemplate" x:DataType="core:ReminderItem">
+            <Grid
+                IsHitTestVisible="{Binding CanInteract}"
+                Opacity="{Binding IsCompleting, Converter={StaticResource CompletionOpacity}}">
+                <!-- Collapsed 1-Line Row -->
+                <Grid
+                    MinHeight="50"
+                    Padding="4,8,6,8"
+                    Background="Transparent"
+                    PointerEntered="ReminderRow_PointerEntered"
+                    PointerExited="ReminderRow_PointerExited"
+                    PointerCanceled="ReminderRow_PointerExited"
+                    BorderBrush="#F1F5F9"
+                    BorderThickness="0,0,0,1"
+                    ColumnSpacing="14"
+                    Visibility="{Binding IsCollapsedRow, Converter={StaticResource Visible}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button
+                        Width="22"
+                        Height="22"
+                        Margin="4,0,0,0"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Complete reminder"
+                        Background="{Binding IsCompleting, Converter={StaticResource CompletionBackground}}"
+                        BorderBrush="#94A3B8"
+                        BorderThickness="1.8"
+                        Click="Complete_Click"
+                        Content="{Binding IsCompleting, Converter={StaticResource CompletionSymbol}}"
+                        CornerRadius="11"
+                        FontSize="12"
+                        Foreground="White"
+                        IsEnabled="{Binding CanInteract}"
+                        Tag="{Binding}"
+                        ToolTipService.ToolTip="Complete reminder" />
+
+                    <Button
+                        Grid.Column="1"
+                        Padding="0,2"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalAlignment="Center"
+                        Click="RowExpand_Click"
+                        Style="{StaticResource RowHitButtonStyle}"
+                        Tag="{Binding}">
+                        <StackPanel Spacing="2">
+                            <Grid x:Name="RowTitleGrid" ColumnSpacing="8" SizeChanged="RowTitleGrid_SizeChanged">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontSize="15"
+                                    FontWeight="Medium"
+                                    Foreground="#0F172A"
+                                    Text="{Binding Title}"
+                                    TextDecorations="{Binding IsCompleting, Converter={StaticResource CompletionDecoration}}"
+                                    TextWrapping="Wrap" />
+                                <StackPanel
+                                    x:Name="RowBadges"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Orientation="Horizontal"
+                                    Spacing="8">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    Foreground="#F59E0B"
+                                    Text="⚑"
+                                    Visibility="{Binding Flagged, Converter={StaticResource Visible}}" />
+                                <Border
+                                    Padding="7,2"
+                                    VerticalAlignment="Center"
+                                    Background="#F1F5F9"
+                                    CornerRadius="6"
+                                    Visibility="{Binding Unsupported, Converter={StaticResource Visible}}">
+                                    <TextBlock
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Foreground="#64748B"
+                                        Text="↻ Recurring" />
+                                </Border>
+                                <Border
+                                    Padding="7,2"
+                                    VerticalAlignment="Center"
+                                    Background="#EFF6FF"
+                                    CornerRadius="6"
+                                    Visibility="{Binding IsPending, Converter={StaticResource Visible}}">
+                                    <TextBlock
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Foreground="#2563EB"
+                                        Text="Syncing" />
+                                </Border>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="#64748B"
+                                MaxLines="1"
+                                Text="{Binding NotesPreviewText}"
+                                TextTrimming="CharacterEllipsis"
+                                Visibility="{Binding HasNotesPreview, Converter={StaticResource Visible}}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button
+                        Grid.Column="2"
+                        MinWidth="84"
+                        Padding="6,2,2,2"
+                        HorizontalContentAlignment="Right"
+                        VerticalAlignment="Center"
+                        Click="RowExpand_Click"
+                        Style="{StaticResource RowHitButtonStyle}"
+                        Tag="{Binding}">
+                        <Grid HorizontalAlignment="Right">
+                            <TextBlock
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Foreground="#DC2626"
+                                Text="{Binding RowDueText}"
+                                Visibility="{Binding IsOverdue, Converter={StaticResource Visible}}" />
+                            <TextBlock
+                                FontSize="13"
+                                Foreground="#64748B"
+                                Text="{Binding RowDueText}"
+                                Visibility="{Binding IsOverdue, Converter={StaticResource Hidden}}" />
+                        </Grid>
+                    </Button>
+                </Grid>
+
+                <!-- Expanded Inline Row (No side inspector needed) -->
+                <Border
+                    Margin="0,4,0,4"
+                    Padding="14,12,14,12"
+                    Background="#F0F6FF"
+                    BorderBrush="#BFDBFE"
+                    BorderThickness="1.5"
+                    CornerRadius="14"
+                    Visibility="{Binding IsSelected, Converter={StaticResource Visible}}">
+                    <Border.Resources>
+                        <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlForegroundDisabled" Color="#475569" />
+                        <SolidColorBrush x:Key="TextControlPlaceholderForegroundDisabled" Color="#94A3B8" />
+                        <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="White" />
+                        <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#E2E8F0" />
+                        <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#94A3B8" />
+                    </Border.Resources>
+                    <Grid ColumnSpacing="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Button
+                            Width="22"
+                            Height="22"
+                            Margin="0,3,0,0"
+                            Padding="0"
+                            VerticalAlignment="Top"
+                            AutomationProperties.Name="Complete reminder"
+                            Background="White"
+                            BorderBrush="#2563EB"
+                            BorderThickness="2"
+                            Click="Complete_Click"
+                            CornerRadius="11"
+                            Tag="{Binding}"
+                            ToolTipService.ToolTip="Complete reminder" />
+
+                        <StackPanel Grid.Column="1" Spacing="6">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBox
+                                    Padding="0"
+                                    VerticalAlignment="Center"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    FontSize="15"
+                                    FontWeight="SemiBold"
+                                    Foreground="#0F172A"
+                                    IsEnabled="{Binding CanInlineEdit}"
+                                    KeyDown="InlineTitle_KeyDown"
+                                    PlaceholderText="Reminder title"
+                                    TextWrapping="Wrap"
+                                    Tag="{Binding}"
+                                    Text="{Binding Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                    <TextBox.Resources>
+                                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                        <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                                        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                    </TextBox.Resources>
+                                </TextBox>
+
+                                <StackPanel
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Orientation="Horizontal"
+                                    Spacing="8">
+                                    <Button
+                                        Height="26"
+                                        Padding="10,0"
+                                        Background="#DBEAFE"
+                                        BorderThickness="0"
+                                        Click="InlineSave_Click"
+                                        Content="Done"
+                                        CornerRadius="7"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="#1D4ED8"
+                                        Tag="{Binding}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="#64748B"
+                                Text="↻ Recurring (read-only)"
+                                TextWrapping="Wrap"
+                                Visibility="{Binding Unsupported, Converter={StaticResource Visible}}" />
+
+                            <TextBox
+                                Padding="0"
+                                AcceptsReturn="True"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                FontSize="13"
+                                Foreground="#475569"
+                                IsEnabled="{Binding CanInlineEdit}"
+                                PlaceholderText="Add notes, URL, or details..."
+                                Tag="{Binding}"
+                                Text="{Binding Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                TextWrapping="Wrap">
+                                <TextBox.Resources>
+                                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                </TextBox.Resources>
+                            </TextBox>
+
+                            <!-- Inline Action Pills -->
+                            <Grid Margin="0,4,0,0" ColumnSpacing="8" RowSpacing="8" SizeChanged="InlineActions_SizeChanged">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                    <Button
+                                        Height="28"
+                                        Padding="12,0"
+                                        HorizontalAlignment="Left"
+                                        Background="White"
+                                        BorderBrush="#CBD5E1"
+                                        BorderThickness="1"
+                                        Content="{Binding DatePillLabel}"
+                                        CornerRadius="8"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="#334155"
+                                        IsEnabled="{Binding CanInlineEdit}">
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                                <MenuFlyoutItem
+                                                    Click="InlineDateToday_Click"
+                                                    Tag="{Binding}"
+                                                    Text="Today" />
+                                                <MenuFlyoutItem
+                                                    Click="InlineDateTomorrow_Click"
+                                                    Tag="{Binding}"
+                                                    Text="Tomorrow" />
+                                                <MenuFlyoutItem
+                                                    Click="InlineDateNextWeek_Click"
+                                                    Tag="{Binding}"
+                                                    Text="Next Week" />
+                                                <MenuFlyoutItem
+                                                    Click="InlineDateChoose_Click"
+                                                    Tag="{Binding}"
+                                                    Text="Choose Date..." />
+                                                <MenuFlyoutSeparator />
+                                                <MenuFlyoutItem
+                                                    Click="InlineDateClear_Click"
+                                                    Tag="{Binding}"
+                                                    Text="No Due Date" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+
+                                    <Button
+                                        Grid.Column="1"
+                                        Height="28"
+                                        Padding="12,0"
+                                        HorizontalAlignment="Left"
+                                        Background="White"
+                                        BorderBrush="#CBD5E1"
+                                        BorderThickness="1"
+                                        Content="{Binding TimePillLabel}"
+                                        CornerRadius="8"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="#334155"
+                                        IsEnabled="{Binding CanInlineEdit}">
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                                <MenuFlyoutItem
+                                                    Click="InlineTime0900_Click"
+                                                    Tag="{Binding}"
+                                                    Text="9:00 AM" />
+                                                <MenuFlyoutItem
+                                                    Click="InlineTime1000_Click"
+                                                    Tag="{Binding}"
+                                                    Text="10:00 AM" />
+                                                <MenuFlyoutItem
+                                                    Click="InlineTime1200_Click"
+                                                    Tag="{Binding}"
+                                                    Text="12:00 PM" />
+                                                <MenuFlyoutItem
+                                                    Click="InlineTime1500_Click"
+                                                    Tag="{Binding}"
+                                                    Text="3:00 PM" />
+                                                <MenuFlyoutItem
+                                                    Click="InlineTime1700_Click"
+                                                    Tag="{Binding}"
+                                                    Text="5:00 PM" />
+                                                <MenuFlyoutSeparator />
+                                                <MenuFlyoutItem
+                                                    Click="InlineTimeAllDay_Click"
+                                                    Tag="{Binding}"
+                                                    Text="All Day" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+
+                                    <Button
+                                        Grid.Column="2"
+                                        Height="28"
+                                        Padding="12,0"
+                                        Background="White"
+                                        BorderBrush="#CBD5E1"
+                                        BorderThickness="1"
+                                        Click="InlineFlag_Click"
+                                        Content="{Binding FlagPillLabel}"
+                                        CornerRadius="8"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="#475569"
+                                        HorizontalAlignment="Left"
+                                        IsEnabled="{Binding CanInlineEdit}"
+                                        Tag="{Binding}" />
+
+                                <Button
+                                    Grid.Column="3"
+                                    HorizontalAlignment="Right"
+                                    Height="28"
+                                    Padding="12,0"
+                                    Background="#FEE2E2"
+                                    BorderThickness="0"
+                                    Click="InlineDelete_Click"
+                                    Content="Delete"
+                                    CornerRadius="8"
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    Foreground="#DC2626"
+                                    Tag="{Binding}" />
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="CompletedReminderRowTemplate" x:DataType="core:ReminderItem">
+            <Border
+                Padding="4,7,6,7"
+                BorderBrush="#EEF2F6"
+                BorderThickness="0,0,0,1">
+                <Grid
+                    MinHeight="34"
+                    SizeChanged="CompletedRow_SizeChanged"
+                    ColumnSpacing="14">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button
+                        Width="22"
+                        Height="22"
+                        Margin="4,0,0,0"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Undo completed"
+                        Background="#2563EB"
+                        BorderThickness="0"
+                        Click="Complete_Click"
+                        CornerRadius="11"
+                        Tag="{Binding}"
+                        ToolTipService.ToolTip="Click circle to undo">
+                        <TextBlock
+                            Margin="0,-1,0,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            FontWeight="Bold"
+                            Foreground="White"
+                            Text="✓" />
+                    </Button>
+
+                    <TextBlock
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        FontSize="14"
+                        Foreground="#94A3B8"
+                        Text="{Binding Title}"
+                        TextDecorations="Strikethrough"
+                        TextTrimming="CharacterEllipsis" />
+
+                    <TextBlock
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        Foreground="#94A3B8"
+                        Text="{Binding CompletedStatusText}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </Page.Resources>
+
+    <Grid>
+        <!-- Sign-in View -->
+        <Grid SizeChanged="SignInLayout_SizeChanged" Visibility="{x:Bind ViewModel.CanUseApp, Mode=OneWay, Converter={StaticResource Hidden}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width=".82*" />
+                <ColumnDefinition Width="1.18*" />
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="SignInBrand">
+                <Grid.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Offset="0" Color="#156BD8" />
+                        <GradientStop Offset=".56" Color="#2A62C9" />
+                        <GradientStop Offset="1" Color="#6846CF" />
+                    </LinearGradientBrush>
+                </Grid.Background>
+                <Ellipse
+                    Width="360"
+                    Height="360"
+                    Margin="-170,-180,0,0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Fill="#24FFFFFF" />
+                <StackPanel
+                    MaxWidth="320"
+                    Padding="32"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Spacing="18">
+                    <Border
+                        Width="72"
+                        Height="72"
+                        HorizontalAlignment="Left"
+                        CornerRadius="20">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Offset="0" Color="#50C5FF" />
+                                <GradientStop Offset="0.55" Color="#176BDC" />
+                                <GradientStop Offset="1" Color="#7047DD" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Path
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Data="M 4,16 L 14,26 L 32,4"
+                            Stroke="White"
+                            StrokeEndLineCap="Round"
+                            StrokeLineJoin="Round"
+                            StrokeStartLineCap="Round"
+                            StrokeThickness="5" />
+                    </Border>
+                    <TextBlock
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Foreground="#BFFFFFFF"
+                        Text="ICLOUD REMINDERS" />
+                    <TextBlock
+                        FontSize="30"
+                        FontWeight="SemiBold"
+                        Foreground="White"
+                        Text="A clear place for what's next." />
+                    <TextBlock
+                        FontSize="15"
+                        Foreground="#DFFFFFFF"
+                        Text="Your Apple lists, thoughtfully brought to Windows."
+                        TextWrapping="WrapWholeWords" />
+                </StackPanel>
+            </Grid>
+            <Grid x:Name="SignInForm" Grid.Column="1">
+                <ScrollViewer Padding="32,24" VerticalScrollBarVisibility="Auto">
+                    <StackPanel
+                        MaxWidth="360"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="15">
+                        <TextBlock
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Foreground="#2875DD"
+                            Text="WELCOME BACK" />
+                        <TextBlock
+                            FontSize="30"
+                            FontWeight="SemiBold"
+                            Foreground="#172033"
+                            Text="Connect your iCloud"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            Foreground="#7D879A"
+                            Text="Sign in once to keep your lists available, searchable, and ready on this PC."
+                            TextWrapping="WrapWholeWords" />
+                        <TextBox
+                            Header="Apple account"
+                            PlaceholderText="name@example.com"
+                            Text="{x:Bind ViewModel.Account, Mode=TwoWay}" />
+                        <PasswordBox
+                            x:Name="AccountPassword"
+                            Header="Apple password"
+                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Hidden}}" />
+                        <CheckBox
+                            Content="Remember password"
+                            IsChecked="{x:Bind ViewModel.RememberPassword, Mode=TwoWay}"
+                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Hidden}}" />
+                        <Button
+                            HorizontalAlignment="Stretch"
+                            Background="#2875DD"
+                            Click="SignIn_Click"
+                            Content="Sign in"
+                            Foreground="White"
+                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Hidden}}" />
+                        <Button
+                            HorizontalAlignment="Stretch"
+                            Click="StoredPassword_Click"
+                            Content="Use saved password"
+                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Hidden}}" />
+                        <InfoBar
+                            IsOpen="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay}"
+                            Message="Enter the newest code Apple sent to your trusted device."
+                            Severity="Informational" />
+                        <PasswordBox
+                            x:Name="VerificationCode"
+                            Header="Six-digit code"
+                            MaxLength="6"
+                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Visible}}" />
+                        <Button
+                            HorizontalAlignment="Stretch"
+                            Background="#2875DD"
+                            Click="VerifyCode_Click"
+                            Content="Verify and continue"
+                            Foreground="White"
+                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Visible}}" />
+                        <TextBlock
+                            Foreground="#7D879A"
+                            Text="{x:Bind ViewModel.Status, Mode=OneWay}"
+                            TextWrapping="WrapWholeWords" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+
+        <!-- Mock 1: 2-Column Native Sheet Workspace -->
+        <Grid
+            Padding="16,4,16,16"
+            Visibility="{x:Bind ViewModel.CanUseApp, Mode=OneWay, Converter={StaticResource Visible}}">
+            <NavigationView
+                x:Name="NavigationPane"
+                PaneDisplayMode="Auto"
+                CompactModeThresholdWidth="1100"
+                ExpandedModeThresholdWidth="1100"
+                IsPaneToggleButtonVisible="False"
+                CompactPaneLength="0"
+                IsSettingsVisible="False"
+                OpenPaneLength="280"
+                IsBackButtonVisible="Collapsed"
+                PaneClosing="NavigationPane_PaneClosing"
+                PaneOpening="NavigationPane_PaneOpening"
+                DisplayModeChanged="NavigationPane_DisplayModeChanged"
+                SizeChanged="NavigationPane_SizeChanged">
+            <NavigationView.Resources>
+                <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+                <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
+                <Thickness x:Key="NavigationViewMinimalContentGridBorderThickness">0</Thickness>
+                <CornerRadius x:Key="NavigationViewContentGridCornerRadius">0</CornerRadius>
+                <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#F5F7FB" />
+                <SolidColorBrush x:Key="NavigationViewTopPaneBackground" Color="Transparent" />
+            </NavigationView.Resources>
+            <NavigationView.PaneCustomContent>
+
+            <!-- Left Sidebar (280px, 2x2 Smart Tiles + My Lists + Sync Footer) -->
+            <Border
+                x:Name="SidebarContentBorder"
+                Padding="14,14,14,12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Search Box -->
+                    <Border
+                        Height="36"
+                        Padding="12,0"
+                        Background="#F1F5F9"
+                        BorderBrush="#E2E8F0"
+                        BorderThickness="1"
+                        CornerRadius="10">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontSize="13"
+                                Foreground="#94A3B8"
+                                Glyph="&#xE721;" />
+                            <TextBox
+                                Grid.Column="1"
+                                MinHeight="0"
+                                Padding="0,7,0,5"
+                                VerticalAlignment="Center"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                FontSize="13"
+                                Foreground="#0F172A"
+                                PlaceholderText="Search"
+                                Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                <TextBox.Resources>
+                                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                </TextBox.Resources>
+                            </TextBox>
+                        </Grid>
+                    </Border>
+
+                    <!-- 2x2 Smart Tiles Grid -->
+                    <Grid
+                        Grid.Row="1"
+                        Margin="0,14,0,0"
+                        ColumnSpacing="10"
+                        RowSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="74" />
+                            <RowDefinition Height="74" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Tile 1: Today -->
+                        <Button
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            AutomationProperties.Name="Today"
+                            Click="Today_Click"
+                            Style="{StaticResource FlatTileButtonStyle}">
+                            <Grid>
+                                <Border
+                                    Padding="12,10"
+                                    Background="#2563EB"
+                                    CornerRadius="14"
+                                    Visibility="{x:Bind ViewModel.IsTodayView, Mode=OneWay, Converter={StaticResource Visible}}">
+                                    <Grid>
+                                        <Border
+                                            Width="28"
+                                            Height="28"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Top"
+                                            Background="#38FFFFFF"
+                                            CornerRadius="14">
+                                            <FontIcon
+                                                FontSize="14"
+                                                Foreground="White"
+                                                Glyph="&#xE706;" />
+                                        </Border>
+                                        <TextBlock
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            FontSize="22"
+                                            FontWeight="Bold"
+                                            Foreground="White"
+                                            Text="{x:Bind ViewModel.TodayCount, Mode=OneWay}" />
+                                        <TextBlock
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Bottom"
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            Foreground="#EBF8FF"
+                                            Text="Today" />
+                                    </Grid>
+                                </Border>
+                                <Border
+                                    Padding="12,10"
+                                    Background="White"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    CornerRadius="14"
+                                    Visibility="{x:Bind ViewModel.IsTodayView, Mode=OneWay, Converter={StaticResource Hidden}}">
+                                    <Grid>
+                                        <Border
+                                            Width="28"
+                                            Height="28"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Top"
+                                            Background="#DBEAFE"
+                                            CornerRadius="14">
+                                            <FontIcon
+                                                FontSize="14"
+                                                Foreground="#2563EB"
+                                                Glyph="&#xE706;" />
+                                        </Border>
+                                        <TextBlock
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            FontSize="22"
+                                            FontWeight="Bold"
+                                            Foreground="#0F172A"
+                                            Text="{x:Bind ViewModel.TodayCount, Mode=OneWay}" />
+                                        <TextBlock
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Bottom"
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            Foreground="#475569"
+                                            Text="Today" />
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Button>
+
+                        <!-- Tile 2: Scheduled -->
+                        <Button
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            AutomationProperties.Name="Scheduled"
+                            Click="Scheduled_Click"
+                            Style="{StaticResource FlatTileButtonStyle}">
+                            <Grid>
+                                <Border
+                                    Padding="12,10"
+                                    Background="#2563EB"
+                                    CornerRadius="14"
+                                    Visibility="{x:Bind ViewModel.IsScheduledView, Mode=OneWay, Converter={StaticResource Visible}}">
+                                    <Grid>
+                                        <Border
+                                            Width="28"
+                                            Height="28"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Top"
+                                            Background="#38FFFFFF"
+                                            CornerRadius="14">
+                                            <FontIcon
+                                                FontSize="13"
+                                                Foreground="White"
+                                                Glyph="&#xE787;" />
+                                        </Border>
+                                        <TextBlock
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            FontSize="22"
+                                            FontWeight="Bold"
+                                            Foreground="White"
+                                            Text="{x:Bind ViewModel.ScheduledCount, Mode=OneWay}" />
+                                        <TextBlock
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Bottom"
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            Foreground="#EBF8FF"
+                                            Text="Scheduled" />
+                                    </Grid>
+                                </Border>
+                                <Border
+                                    Padding="12,10"
+                                    Background="White"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    CornerRadius="14"
+                                    Visibility="{x:Bind ViewModel.IsScheduledView, Mode=OneWay, Converter={StaticResource Hidden}}">
+                                    <Grid>
+                                        <Border
+                                            Width="28"
+                                            Height="28"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Top"
+                                            Background="#FEE2E2"
+                                            CornerRadius="14">
+                                            <FontIcon
+                                                FontSize="13"
+                                                Foreground="#EF4444"
+                                                Glyph="&#xE787;" />
+                                        </Border>
+                                        <TextBlock
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            FontSize="22"
+                                            FontWeight="Bold"
+                                            Foreground="#0F172A"
+                                            Text="{x:Bind ViewModel.ScheduledCount, Mode=OneWay}" />
+                                        <TextBlock
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Bottom"
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            Foreground="#475569"
+                                            Text="Scheduled" />
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Button>
+
+                        <!-- Tile 3: Flagged -->
+                        <Button
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            AutomationProperties.Name="Flagged"
+                            Click="Flagged_Click"
+                            Style="{StaticResource FlatTileButtonStyle}">
+                            <Grid>
+                                <Border
+                                    Padding="12,10"
+                                    Background="#2563EB"
+                                    CornerRadius="14"
+                                    Visibility="{x:Bind ViewModel.IsFlaggedView, Mode=OneWay, Converter={StaticResource Visible}}">
+                                    <Grid>
+                                        <Border
+                                            Width="28"
+                                            Height="28"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Top"
+                                            Background="#38FFFFFF"
+                                            CornerRadius="14">
+                                            <FontIcon
+                                                FontSize="13"
+                                                Foreground="White"
+                                                Glyph="&#xE7C1;" />
+                                        </Border>
+                                        <TextBlock
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            FontSize="22"
+                                            FontWeight="Bold"
+                                            Foreground="White"
+                                            Text="{x:Bind ViewModel.FlaggedCount, Mode=OneWay}" />
+                                        <TextBlock
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Bottom"
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            Foreground="#EBF8FF"
+                                            Text="Flagged" />
+                                    </Grid>
+                                </Border>
+                                <Border
+                                    Padding="12,10"
+                                    Background="White"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    CornerRadius="14"
+                                    Visibility="{x:Bind ViewModel.IsFlaggedView, Mode=OneWay, Converter={StaticResource Hidden}}">
+                                    <Grid>
+                                        <Border
+                                            Width="28"
+                                            Height="28"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Top"
+                                            Background="#FEF3C7"
+                                            CornerRadius="14">
+                                            <FontIcon
+                                                FontSize="13"
+                                                Foreground="#F59E0B"
+                                                Glyph="&#xE7C1;" />
+                                        </Border>
+                                        <TextBlock
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            FontSize="22"
+                                            FontWeight="Bold"
+                                            Foreground="#0F172A"
+                                            Text="{x:Bind ViewModel.FlaggedCount, Mode=OneWay}" />
+                                        <TextBlock
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Bottom"
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            Foreground="#475569"
+                                            Text="Flagged" />
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Button>
+
+                        <!-- Tile 4: Completed -->
+                        <Button
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            AutomationProperties.Name="Completed"
+                            Click="CompletedTile_Click"
+                            Style="{StaticResource FlatTileButtonStyle}">
+                            <Grid>
+                                <Border
+                                    Padding="12,10"
+                                    Background="#2563EB"
+                                    CornerRadius="14"
+                                    Visibility="{x:Bind ViewModel.IsCompletedView, Mode=OneWay, Converter={StaticResource Visible}}">
+                                    <Grid>
+                                        <Border
+                                            Width="28"
+                                            Height="28"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Top"
+                                            Background="#38FFFFFF"
+                                            CornerRadius="14">
+                                            <FontIcon
+                                                FontSize="13"
+                                                Foreground="White"
+                                                Glyph="&#xE73E;" />
+                                        </Border>
+                                        <TextBlock
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            FontSize="22"
+                                            FontWeight="Bold"
+                                            Foreground="White"
+                                            Text="{x:Bind ViewModel.CompletedCount, Mode=OneWay}" />
+                                        <TextBlock
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Bottom"
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            Foreground="#EBF8FF"
+                                            Text="Completed" />
+                                    </Grid>
+                                </Border>
+                                <Border
+                                    Padding="12,10"
+                                    Background="White"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    CornerRadius="14"
+                                    Visibility="{x:Bind ViewModel.IsCompletedView, Mode=OneWay, Converter={StaticResource Hidden}}">
+                                    <Grid>
+                                        <Border
+                                            Width="28"
+                                            Height="28"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Top"
+                                            Background="#DCFCE7"
+                                            CornerRadius="14">
+                                            <FontIcon
+                                                FontSize="13"
+                                                Foreground="#16A34A"
+                                                Glyph="&#xE73E;" />
+                                        </Border>
+                                        <TextBlock
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            FontSize="22"
+                                            FontWeight="Bold"
+                                            Foreground="#0F172A"
+                                            Text="{x:Bind ViewModel.CompletedCount, Mode=OneWay}" />
+                                        <TextBlock
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Bottom"
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            Foreground="#475569"
+                                            Text="Completed" />
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Button>
+                    </Grid>
+
+                    <!-- MY LISTS Header -->
+                    <TextBlock
+                        Grid.Row="2"
+                        Margin="6,22,6,8"
+                        CharacterSpacing="70"
+                        FontSize="11"
+                        FontWeight="Bold"
+                        Foreground="#64748B"
+                        Text="MY LISTS" />
+
+                    <!-- My Lists Items -->
+                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.Lists, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="core:ReminderList">
+                                    <Button
+                                        Margin="0,0,0,4"
+                                        Padding="0"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Stretch"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Click="UserListButton_Click"
+                                        CornerRadius="10"
+                                        Tag="{x:Bind}">
+                                        <Border
+                                            Height="40"
+                                            Padding="10,0,12,0"
+                                            Background="#EDF2F7"
+                                            CornerRadius="10">
+                                            <Grid ColumnSpacing="10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border
+                                                    Width="24"
+                                                    Height="24"
+                                                    VerticalAlignment="Center"
+                                                    Background="#2563EB"
+                                                    CornerRadius="12">
+                                                    <Ellipse
+                                                        Width="8"
+                                                        Height="8"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"
+                                                        Fill="White" />
+                                                </Border>
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="14"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="#0F172A"
+                                                    Text="{x:Bind Title}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                                <TextBlock
+                                                    Grid.Column="2"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="13"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="#64748B"
+                                                    Text="{x:Bind FormattedCount}" />
+                                            </Grid>
+                                        </Border>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                </Grid>
+            </Border>
+            </NavigationView.PaneCustomContent>
+            <NavigationView.PaneFooter>
+                <Button
+                    Padding="6,8"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="Account_Click"
+                    CornerRadius="8">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Ellipse
+                            Width="8"
+                            Height="8"
+                            VerticalAlignment="Center"
+                            Fill="{x:Bind ViewModel.IsSyncHealthy, Mode=OneWay, Converter={StaticResource SyncIndicator}}" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="#64748B"
+                            Text="{x:Bind ViewModel.SyncStatusText, Mode=OneWay}" />
+                    </StackPanel>
+                </Button>
+            </NavigationView.PaneFooter>
+
+            <!-- Single Main Sheet (Mock 1 Native Sheet) -->
+            <Border
+                x:Name="MainSheet"
+                SizeChanged="MainSheet_SizeChanged"
+                Margin="14,0,0,0"
+                Padding="36,28,36,24"
+                Background="White"
+                BorderBrush="#E2E8F0"
+                BorderThickness="1"
+                CornerRadius="20">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Sheet Header -->
+                    <StackPanel Spacing="14">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Grid
+                                x:Name="SheetHeading"
+                                Grid.Column="0"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                ColumnSpacing="16">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    x:Name="SheetTitle"
+                                    FontSize="34"
+                                    FontWeight="Bold"
+                                    Foreground="#2563EB"
+                                    TextWrapping="Wrap"
+                                    Text="{x:Bind ViewModel.ViewTitle, Mode=OneWay}" />
+                                <TextBlock
+                                    x:Name="SheetSubtitle"
+                                    Grid.Column="1"
+                                    Margin="0,0,0,5"
+                                    VerticalAlignment="Bottom"
+                                    FontSize="15"
+                                    Foreground="#64748B"
+                                    TextWrapping="Wrap"
+                                    Text="{x:Bind ViewModel.HeaderSubtitle, Mode=OneWay}" />
+                            </Grid>
+
+                            <StackPanel
+                                x:Name="SheetActions"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="10">
+                                <Button
+                                    Height="36"
+                                    Padding="14,0"
+                                    Background="#F1F5F9"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    Click="ToggleShowCompleted_Click"
+                                    Content="{x:Bind ViewModel.ShowCompletedButtonText, Mode=OneWay}"
+                                    CornerRadius="10"
+                                    FontSize="13"
+                                    FontWeight="SemiBold"
+                                    Foreground="#334155"
+                                    Visibility="{x:Bind ViewModel.ShowCompletedHeaderToggle, Mode=OneWay, Converter={StaticResource Visible}}" />
+
+                                <Button
+                                    Height="36"
+                                    Padding="16,0"
+                                    Background="#2563EB"
+                                    BorderThickness="0"
+                                    Click="NewReminder_Click"
+                                    Content="＋ New Reminder"
+                                    CornerRadius="10"
+                                    FontSize="13"
+                                    FontWeight="SemiBold"
+                                    Foreground="White" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Height="1.5" Background="#F1F5F9" />
+                    </StackPanel>
+
+                    <!-- Quick Add Row -->
+                    <Border
+                        Grid.Row="1"
+                        Height="46"
+                        Margin="0,16,0,12"
+                        Padding="16,0,16,0"
+                        Background="#F8FAFC"
+                        BorderBrush="#E2E8F0"
+                        BorderThickness="1"
+                        CornerRadius="12">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                Margin="0,-2,0,0"
+                                VerticalAlignment="Center"
+                                FontSize="18"
+                                FontWeight="SemiBold"
+                                Foreground="#2563EB"
+                                Text="＋" />
+                            <TextBox
+                                x:Name="QuickAddBox"
+                                Grid.Column="1"
+                                MinHeight="0"
+                                Padding="0,8,0,6"
+                                VerticalAlignment="Center"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                FontSize="14"
+                                Foreground="#0F172A"
+                                KeyDown="QuickAddBox_KeyDown"
+                                AutomationProperties.Name="New reminder"
+                                ToolTipService.ToolTip="Press Enter to save"
+                                PlaceholderText="{x:Bind ViewModel.QuickAddPlaceholder, Mode=OneWay}"
+                                Text="{x:Bind ViewModel.QuickAddTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                <TextBox.Resources>
+                                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                </TextBox.Resources>
+                            </TextBox>
+                        </Grid>
+                    </Border>
+
+                    <!-- Scrollable Sheet Content (Active List + Completed Section) -->
+                    <ScrollViewer
+                        Grid.Row="2"
+                        VerticalScrollBarVisibility="Auto">
+                        <StackPanel Padding="0,0,0,12" Spacing="16">
+                            <!-- Active Reminders Section -->
+                            <StackPanel Visibility="{x:Bind ViewModel.IsActiveListVisible, Mode=OneWay, Converter={StaticResource Visible}}">
+                                <TextBlock
+                                    Margin="8,12"
+                                    FontSize="14"
+                                    Foreground="#94A3B8"
+                                    Text="No active reminders in this view."
+                                    Visibility="{x:Bind ViewModel.HasNoActiveReminders, Mode=OneWay, Converter={StaticResource Visible}}" />
+
+                                <ItemsControl
+                                    ItemTemplate="{StaticResource ActiveReminderRowTemplate}"
+                                    ItemsSource="{x:Bind ViewModel.ActiveReminders, Mode=OneWay}" />
+                            </StackPanel>
+
+                            <!-- COMPLETED TODAY / RECENTLY COMPLETED Section -->
+                            <Border
+                                Padding="18,14,18,6"
+                                Background="#F8FAFC"
+                                BorderBrush="#E2E8F0"
+                                BorderThickness="1"
+                                CornerRadius="14"
+                                Visibility="{x:Bind ViewModel.IsCompletedSectionVisible, Mode=OneWay, Converter={StaticResource Visible}}">
+                                <StackPanel Spacing="6">
+                                    <Grid x:Name="CompletedHeader" Margin="4,0,6,4" ColumnSpacing="12" SizeChanged="CompletedHeader_SizeChanged">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            x:Name="CompletedHeaderTitle"
+                                            VerticalAlignment="Center"
+                                            CharacterSpacing="50"
+                                            FontSize="12"
+                                            FontWeight="Bold"
+                                            Foreground="#475569"
+                                            TextWrapping="Wrap"
+                                            Text="{x:Bind ViewModel.CompletedSectionTitle, Mode=OneWay}" />
+                                        <TextBlock
+                                            x:Name="CompletedHeaderHint"
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="#64748B"
+                                            Text="Click circle to undo" />
+                                    </Grid>
+
+                                    <TextBlock
+                                        Margin="4,2,4,4"
+                                        FontSize="13"
+                                        Foreground="#94A3B8"
+                                        TextWrapping="Wrap"
+                                        Text="Checked-off items stay visible right here so you can easily undo them."
+                                        Visibility="{x:Bind ViewModel.HasNoCompletedReminders, Mode=OneWay, Converter={StaticResource Visible}}" />
+
+                                    <Grid>
+                                        <ItemsControl
+                                            ItemTemplate="{StaticResource CompletedReminderRowTemplate}"
+                                            ItemsSource="{x:Bind ViewModel.CompletedReminders, Mode=OneWay}" />
+                                        <!-- Covers the last row's divider so the card ends cleanly. -->
+                                        <Rectangle
+                                            Height="2"
+                                            VerticalAlignment="Bottom"
+                                            Fill="#F8FAFC"
+                                            IsHitTestVisible="False" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+            </NavigationView>
+        </Grid>
+    </Grid>
+</Page>
