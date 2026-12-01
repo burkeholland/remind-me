@@ -32,6 +32,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _hasSyncError;
     private bool _isAuthenticated;
     private bool _requiresTwoFactor;
+    private bool _needsSignIn;
+    private bool _isSigningIn;
+    private bool _isLoadingFirstSync;
+    private string _signInProgressText = "";
+    private string _signInError = "";
     private bool _showCompleted;
     private string _account = "";
     private bool _rememberPassword;
@@ -195,7 +200,72 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Account
     {
         get => _account;
-        set => Set(ref _account, value);
+        set
+        {
+            if (Set(ref _account, value))
+            {
+                OnPropertyChanged(nameof(HasSavedPassword));
+            }
+        }
+    }
+
+    public bool HasSavedPassword =>
+        _settings.PasswordSaved == true &&
+        !string.IsNullOrWhiteSpace(_settings.Username) &&
+        string.Equals(_settings.Username.Trim(), Account.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    public bool IsSigningIn
+    {
+        get => _isSigningIn;
+        private set
+        {
+            if (Set(ref _isSigningIn, value))
+            {
+                OnPropertyChanged(nameof(CanEditSignIn));
+            }
+        }
+    }
+
+    public bool CanEditSignIn => !_isSigningIn;
+
+    public string SignInProgressText
+    {
+        get => _signInProgressText;
+        private set => Set(ref _signInProgressText, value);
+    }
+
+    public string SignInError
+    {
+        get => _signInError;
+        private set
+        {
+            if (Set(ref _signInError, value))
+            {
+                OnPropertyChanged(nameof(HasSignInError));
+            }
+        }
+    }
+
+    public bool HasSignInError => _signInError.Length > 0;
+
+    public string SignInHeading => RequiresTwoFactor
+        ? "Check your Apple device"
+        : "Sign in to iCloud";
+
+    public string SignInSubheading => RequiresTwoFactor
+        ? "Apple sent a sign-in request to your iPhone, iPad, or Mac. Tap Allow, then type the 6-digit code it shows."
+        : "Use your Apple account to bring your reminders to this PC. Apple may ask you to confirm on your iPhone.";
+
+    private bool NeedsSignIn
+    {
+        get => _needsSignIn;
+        set
+        {
+            if (Set(ref _needsSignIn, value))
+            {
+                OnPropertyChanged(nameof(CanUseApp));
+            }
+        }
     }
 
     public bool RememberPassword
@@ -263,13 +333,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (Set(ref _requiresTwoFactor, value))
             {
+                OnPropertyChanged(nameof(SignInHeading));
+                OnPropertyChanged(nameof(SignInSubheading));
                 OnPropertyChanged(nameof(CanUseApp));
             }
         }
     }
 
     public bool CanUseApp =>
-        IsAuthenticated || (Lists.Count > 0 && !RequiresTwoFactor);
+        (IsAuthenticated && !_isLoadingFirstSync && !NeedsSignIn) ||
+        (Lists.Count > 0 && !NeedsSignIn);
 
     public bool ShowCompleted
     {
@@ -398,65 +471,147 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _ = ConnectInBackgroundAsync();
     }
 
-    private async Task ConnectInBackgroundAsync()
-    {
-        try
-        {
-            await ConnectAsync(null, useStored: true);
-        }
-        catch (Exception error)
-        {
-            Status = $"Cached data is available. {error.Message}";
-        }
-    }
+    private Task ConnectInBackgroundAsync() =>
+        ConnectAsync(null, useStored: true, interactive: false);
 
     public async Task SignInAsync(string password)
     {
+        if (IsSigningIn)
+        {
+            return;
+        }
         if (string.IsNullOrWhiteSpace(Account) || string.IsNullOrWhiteSpace(password))
         {
-            throw new ArgumentException("Enter an Apple account and password.");
+            SignInError = "Enter your Apple account email and password.";
+            return;
         }
-        _settings.Username = Account.Trim();
-        _settings.RememberPassword = RememberPassword;
-        await _settings.SaveAsync();
-        await InitializeAccountStorageAsync(Account);
-        await ConnectAsync(password, useStored: false);
+        await PrepareAccountAsync();
+        await ConnectAsync(password, useStored: false, interactive: true);
     }
 
     public async Task UseStoredPasswordAsync()
     {
+        if (IsSigningIn)
+        {
+            return;
+        }
         if (string.IsNullOrWhiteSpace(Account))
         {
-            throw new ArgumentException("Enter the Apple account saved in Credential Manager.");
+            SignInError = "Enter your Apple account email.";
+            return;
         }
+        await PrepareAccountAsync();
+        await ConnectAsync(null, useStored: true, interactive: true);
+    }
+
+    private async Task PrepareAccountAsync()
+    {
+        SignInError = "";
         _settings.Username = Account.Trim();
         _settings.RememberPassword = RememberPassword;
         await _settings.SaveAsync();
         await InitializeAccountStorageAsync(Account);
-        await ConnectAsync(null, useStored: true);
     }
 
     public async Task VerifyTwoFactorAsync(string code)
     {
+        if (IsSigningIn || !RequiresTwoFactor)
+        {
+            return;
+        }
+        code = code.Trim();
+        if (code.Length != 6 || !code.All(char.IsAsciiDigit))
+        {
+            SignInError = "Enter the 6-digit code from your Apple device.";
+            return;
+        }
         if (_worker is null)
         {
-            throw new InvalidOperationException("Sign in before entering a verification code.");
+            await CancelTwoFactorAsync();
+            SignInError = "Your sign-in expired. Sign in again to get a new code.";
+            return;
         }
+        SignInError = "";
+        IsSigningIn = true;
         IsBusy = true;
+        SignInProgressText = "Checking the code...";
         try
         {
-            var result = await _worker.VerifyTwoFactorAsync(code);
-            RequiresTwoFactor = result.RequiresTwoFactor;
-            IsAuthenticated = result.Trusted;
-            if (result.Trusted)
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            ConnectionResult result;
+            try
             {
-                Status = "Signed in. Starting sync...";
-                await SyncAsync();
+                result = await _worker.VerifyTwoFactorAsync(code, timeout.Token);
             }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+            {
+                await RestartWorkerAsync();
+                IsAuthenticated = false;
+                NeedsSignIn = true;
+                SignInError = "Apple didn't respond in time. Sign in again to get a new code.";
+                return;
+            }
+            catch (ReauthenticationRequiredException)
+            {
+                SignInError = "Apple didn't accept that code. Check it and try again, or start over to get a new one.";
+                return;
+            }
+            catch (Exception error)
+            {
+                SignInError = error.Message;
+                return;
+            }
+            if (!result.Trusted)
+            {
+                SignInError = "Apple didn't accept that code. Try again.";
+                return;
+            }
+            await CompleteSignInAsync();
         }
         finally
         {
+            IsSigningIn = false;
             IsBusy = false;
+        }
+    }
+
+    public async Task CancelTwoFactorAsync()
+    {
+        if (IsSigningIn)
+        {
+            return;
+        }
+        if (_worker is not null)
+        {
+            await RestartWorkerAsync();
+        }
+        RequiresTwoFactor = false;
+        IsAuthenticated = false;
+        SignInError = "";
+        NeedsSignIn = true;
+    }
+
+    private async Task CompleteSignInAsync()
+    {
+        RequiresTwoFactor = false;
+        _isLoadingFirstSync = Lists.Count == 0;
+        IsAuthenticated = true;
+        NeedsSignIn = false;
+        _settings.PasswordSaved = RememberPassword;
+        await _settings.SaveAsync();
+        OnPropertyChanged(nameof(HasSavedPassword));
+        SignInProgressText = "Signed in. Loading your reminders...";
+        try
+        {
+            await SyncAsync();
+        }
+        catch
+        {
+        }
+        finally
+        {
+            _isLoadingFirstSync = false;
+            OnPropertyChanged(nameof(CanUseApp));
         }
     }
 
@@ -474,7 +629,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Status = "Syncing...";
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            using var timeout = new CancellationTokenSource(
+                TimeSpan.FromSeconds(Lists.Count == 0 ? 180 : 45));
             SyncResult result;
             try
             {
@@ -496,7 +652,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             HasSyncError = true;
             IsAuthenticated = false;
-            RequiresTwoFactor = true;
+            RequiresTwoFactor = false;
+            NeedsSignIn = true;
+            SignInError = "Your Apple sign-in expired. Sign in again to keep syncing.";
             Status = error.Message;
             throw;
         }
@@ -514,9 +672,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     public Task RefreshConnectionAsync() =>
-        IsAuthenticated ? SyncAsync() : ConnectAsync(null, useStored: true);
+        IsAuthenticated ? SyncAsync() : ConnectAsync(null, useStored: true, interactive: false);
 
-    public bool CanRefreshConnection => _worker is not null && !RequiresTwoFactor;
+    public bool CanRefreshConnection =>
+        _worker is not null && !RequiresTwoFactor && !NeedsSignIn && !IsSigningIn;
 
     public async Task SetViewFilterAsync(string filter)
     {
@@ -929,10 +1088,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         _activeAccount = null;
         _settings.Username = null;
-        _settings.RememberPassword = false;
+        _settings.RememberPassword = true;
+        _settings.PasswordSaved = false;
         await _settings.SaveAsync();
         Account = "";
-        RememberPassword = false;
+        RememberPassword = true;
+        NeedsSignIn = false;
+        SignInError = "";
+        OnPropertyChanged(nameof(HasSavedPassword));
         Lists.Clear();
         Reminders.Clear();
         SelectReminder(null);
@@ -969,17 +1132,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _activeAccount = normalized;
     }
 
-    private async Task ConnectAsync(string? password, bool useStored)
+    private async Task ConnectAsync(string? password, bool useStored, bool interactive)
     {
-        if (_worker is null)
+        if (_worker is null || IsSigningIn)
         {
             return;
         }
+        IsSigningIn = true;
         IsBusy = true;
+        SignInError = "";
+        SignInProgressText = "Contacting Apple... The first sign-in can take up to a minute.";
         Status = "Signing in to Apple...";
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
             ConnectionResult result;
             try
             {
@@ -988,35 +1154,95 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested)
             {
+                // The worker handles one request at a time, so a stuck call would block the next sign-in.
+                await RestartWorkerAsync();
                 HasSyncError = true;
+                IsAuthenticated = false;
+                SignInError = "Apple didn't respond in time. Check your internet connection and try again.";
                 Status = Lists.Count > 0
                     ? "Cached reminders ready. Apple sync will retry."
-                    : "Apple is taking longer than expected. Try again in a moment.";
-                IsAuthenticated = false;
+                    : SignInError;
                 return;
             }
-            IsAuthenticated = result.Trusted;
-            RequiresTwoFactor = result.RequiresTwoFactor;
             if (result.Trusted)
             {
-                await SyncAsync();
+                await CompleteSignInAsync();
+            }
+            else if (result.RequiresTwoFactor)
+            {
+                IsAuthenticated = false;
+                RequiresTwoFactor = true;
+                NeedsSignIn = true;
+                Status = "Enter the code from your Apple device.";
             }
             else
             {
-                Status = result.Message ?? "Enter the verification code from Apple.";
+                IsAuthenticated = false;
+                SignInError = result.Message ?? "Apple didn't finish signing you in. Try again.";
+                Status = SignInError;
             }
+        }
+        catch (ReauthenticationRequiredException error)
+        {
+            HasSyncError = true;
+            IsAuthenticated = false;
+            RequiresTwoFactor = false;
+            NeedsSignIn = true;
+            if (useStored && !interactive)
+            {
+                SignInError = "Sign in again to keep syncing your reminders.";
+            }
+            else
+            {
+                SignInError = FriendlySignInError(error.Message, useStored);
+            }
+            if (useStored)
+            {
+                _settings.PasswordSaved = false;
+                OnPropertyChanged(nameof(HasSavedPassword));
+            }
+            Status = SignInError;
         }
         catch (Exception error)
         {
             HasSyncError = true;
-            Status = error.Message;
             IsAuthenticated = false;
-            throw;
+            SignInError = FriendlySignInError(error.Message, useStored);
+            Status = Lists.Count > 0 ? $"Cached reminders ready. {SignInError}" : SignInError;
         }
         finally
         {
+            IsSigningIn = false;
             IsBusy = false;
         }
+    }
+
+    private static string FriendlySignInError(string message, bool useStored) =>
+        message switch
+        {
+            "No remembered password is available." =>
+                "There's no saved password on this PC. Enter your password to sign in.",
+            _ when message.Contains("trusted iCloud session", StringComparison.Ordinal) =>
+                useStored
+                    ? "Apple didn't accept the saved password. Enter your password to sign in."
+                    : "Apple didn't accept that email and password. Check them and try again.",
+            _ => message
+        };
+
+    private async Task RestartWorkerAsync()
+    {
+        if (_worker is not null)
+        {
+            await _worker.DisposeAsync();
+            _worker = null;
+            _sync = null;
+        }
+        if (_repository is not null)
+        {
+            _worker = new JsonLinesCloudWorker();
+            _sync = new SyncService(_repository, _worker);
+        }
+        RequiresTwoFactor = false;
     }
 
     private async Task EnqueueExistingAsync(

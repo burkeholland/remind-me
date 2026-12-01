@@ -81,16 +81,79 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private async void SignIn_Click(object sender, RoutedEventArgs e) =>
-        await RunAsync(() => ViewModel.SignInAsync(AccountPassword.Password));
+    private async void SignIn_Click(object sender, RoutedEventArgs e) => await SignInAsync();
 
-    private async void StoredPassword_Click(object sender, RoutedEventArgs e) =>
-        await RunAsync(ViewModel.UseStoredPasswordAsync);
-
-    private async void VerifyCode_Click(object sender, RoutedEventArgs e)
+    private async void AccountPassword_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        await RunAsync(() => ViewModel.VerifyTwoFactorAsync(VerificationCode.Password));
-        VerificationCode.Password = "";
+        if (e.Key == Windows.System.VirtualKey.Enter)
+        {
+            e.Handled = true;
+            await SignInAsync();
+        }
+    }
+
+    private async Task SignInAsync()
+    {
+        await RunAsync(() => ViewModel.SignInAsync(AccountPassword.Password));
+        AfterSignInStep();
+    }
+
+    private async void StoredPassword_Click(object sender, RoutedEventArgs e)
+    {
+        await RunAsync(ViewModel.UseStoredPasswordAsync);
+        AfterSignInStep();
+    }
+
+    private void AfterSignInStep()
+    {
+        if (ViewModel.RequiresTwoFactor)
+        {
+            VerificationCode.Text = "";
+            VerificationCode.Focus(FocusState.Programmatic);
+        }
+        else if (ViewModel.IsAuthenticated)
+        {
+            AccountPassword.Password = "";
+        }
+    }
+
+    private async void VerifyCode_Click(object sender, RoutedEventArgs e) => await VerifyCodeAsync();
+
+    private async void VerificationCode_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var digits = new string(VerificationCode.Text.Where(char.IsAsciiDigit).ToArray());
+        if (digits != VerificationCode.Text)
+        {
+            VerificationCode.Text = digits;
+            VerificationCode.SelectionStart = digits.Length;
+            return;
+        }
+        if (digits.Length == 6 && !ViewModel.IsSigningIn)
+        {
+            await VerifyCodeAsync();
+        }
+    }
+
+    private async Task VerifyCodeAsync()
+    {
+        await RunAsync(() => ViewModel.VerifyTwoFactorAsync(VerificationCode.Text));
+        if (ViewModel.RequiresTwoFactor)
+        {
+            VerificationCode.SelectAll();
+            VerificationCode.Focus(FocusState.Programmatic);
+        }
+        else
+        {
+            VerificationCode.Text = "";
+            AfterSignInStep();
+        }
+    }
+
+    private async void StartOver_Click(object sender, RoutedEventArgs e)
+    {
+        await RunAsync(ViewModel.CancelTwoFactorAsync);
+        VerificationCode.Text = "";
+        AccountPassword.Focus(FocusState.Programmatic);
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) =>

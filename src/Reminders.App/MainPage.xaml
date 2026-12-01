@@ -567,16 +567,17 @@
                         FontSize="12"
                         FontWeight="SemiBold"
                         Foreground="#BFFFFFFF"
-                        Text="ICLOUD REMINDERS" />
+                        Text="REMIND ME" />
                     <TextBlock
                         FontSize="30"
                         FontWeight="SemiBold"
                         Foreground="White"
-                        Text="A clear place for what's next." />
+                        Text="Your Apple Reminders, now on Windows."
+                        TextWrapping="WrapWholeWords" />
                     <TextBlock
                         FontSize="15"
                         Foreground="#DFFFFFFF"
-                        Text="Your Apple lists, thoughtfully brought to Windows."
+                        Text="Add, check off, and get alerts for reminders that stay in sync with your iPhone and Mac."
                         TextWrapping="WrapWholeWords" />
                 </StackPanel>
             </Grid>
@@ -588,64 +589,94 @@
                         VerticalAlignment="Center"
                         Spacing="15">
                         <TextBlock
-                            FontSize="12"
-                            FontWeight="SemiBold"
-                            Foreground="#2875DD"
-                            Text="WELCOME BACK" />
-                        <TextBlock
                             FontSize="30"
                             FontWeight="SemiBold"
                             Foreground="#172033"
-                            Text="Connect your iCloud"
-                            TextWrapping="Wrap" />
-                        <TextBlock
-                            Foreground="#7D879A"
-                            Text="Sign in once to keep your lists available, searchable, and ready on this PC."
+                            Text="{x:Bind ViewModel.SignInHeading, Mode=OneWay}"
                             TextWrapping="WrapWholeWords" />
-                        <TextBox
-                            Header="Apple account"
-                            PlaceholderText="name@example.com"
-                            Text="{x:Bind ViewModel.Account, Mode=TwoWay}" />
-                        <PasswordBox
-                            x:Name="AccountPassword"
-                            Header="Apple password"
-                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Hidden}}" />
-                        <CheckBox
-                            Content="Remember password"
-                            IsChecked="{x:Bind ViewModel.RememberPassword, Mode=TwoWay}"
-                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Hidden}}" />
-                        <Button
-                            HorizontalAlignment="Stretch"
-                            Background="#2875DD"
-                            Click="SignIn_Click"
-                            Content="Sign in"
-                            Foreground="White"
-                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Hidden}}" />
-                        <Button
-                            HorizontalAlignment="Stretch"
-                            Click="StoredPassword_Click"
-                            Content="Use saved password"
-                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Hidden}}" />
+                        <TextBlock
+                            Foreground="#5D677A"
+                            Text="{x:Bind ViewModel.SignInSubheading, Mode=OneWay}"
+                            TextWrapping="WrapWholeWords" />
                         <InfoBar
-                            IsOpen="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay}"
-                            Message="Enter the newest code Apple sent to your trusted device."
-                            Severity="Informational" />
-                        <PasswordBox
-                            x:Name="VerificationCode"
-                            Header="Six-digit code"
-                            MaxLength="6"
-                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Visible}}" />
-                        <Button
-                            HorizontalAlignment="Stretch"
-                            Background="#2875DD"
-                            Click="VerifyCode_Click"
-                            Content="Verify and continue"
-                            Foreground="White"
-                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Visible}}" />
-                        <TextBlock
-                            Foreground="#7D879A"
-                            Text="{x:Bind ViewModel.Status, Mode=OneWay}"
-                            TextWrapping="WrapWholeWords" />
+                            IsClosable="False"
+                            IsOpen="{x:Bind ViewModel.HasSignInError, Mode=OneWay}"
+                            Message="{x:Bind ViewModel.SignInError, Mode=OneWay}"
+                            Severity="Error" />
+                        <StackPanel
+                            Spacing="15"
+                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Hidden}}">
+                            <TextBox
+                                x:Name="AccountEmail"
+                                Header="Apple account email"
+                                InputScope="EmailSmtpAddress"
+                                IsEnabled="{x:Bind ViewModel.CanEditSignIn, Mode=OneWay}"
+                                IsSpellCheckEnabled="False"
+                                PlaceholderText="name@example.com"
+                                Text="{x:Bind ViewModel.Account, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <PasswordBox
+                                x:Name="AccountPassword"
+                                Header="Apple account password"
+                                IsEnabled="{x:Bind ViewModel.CanEditSignIn, Mode=OneWay}"
+                                KeyDown="AccountPassword_KeyDown" />
+                            <CheckBox
+                                Content="Remember my password on this PC"
+                                IsChecked="{x:Bind ViewModel.RememberPassword, Mode=TwoWay}"
+                                IsEnabled="{x:Bind ViewModel.CanEditSignIn, Mode=OneWay}" />
+                            <Button
+                                HorizontalAlignment="Stretch"
+                                Click="SignIn_Click"
+                                Content="Sign in"
+                                IsEnabled="{x:Bind ViewModel.CanEditSignIn, Mode=OneWay}"
+                                Style="{StaticResource AccentButtonStyle}" />
+                            <Button
+                                HorizontalAlignment="Stretch"
+                                Click="StoredPassword_Click"
+                                Content="Sign in with saved password"
+                                IsEnabled="{x:Bind ViewModel.CanEditSignIn, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.HasSavedPassword, Mode=OneWay, Converter={StaticResource Visible}}" />
+                        </StackPanel>
+                        <StackPanel
+                            Spacing="15"
+                            Visibility="{x:Bind ViewModel.RequiresTwoFactor, Mode=OneWay, Converter={StaticResource Visible}}">
+                            <TextBlock Margin="0,0,0,-8" Text="6-digit code" />
+                            <TextBox
+                                x:Name="VerificationCode"
+                                AutomationProperties.Name="6-digit code"
+                                FontSize="22"
+                                InputScope="Number"
+                                IsEnabled="{x:Bind ViewModel.CanEditSignIn, Mode=OneWay}"
+                                IsSpellCheckEnabled="False"
+                                MaxLength="6"
+                                PlaceholderText="123456"
+                                TextChanged="VerificationCode_TextChanged" />
+                            <Button
+                                HorizontalAlignment="Stretch"
+                                Click="VerifyCode_Click"
+                                Content="Verify code"
+                                IsEnabled="{x:Bind ViewModel.CanEditSignIn, Mode=OneWay}"
+                                Style="{StaticResource AccentButtonStyle}" />
+                            <HyperlinkButton
+                                HorizontalAlignment="Center"
+                                Click="StartOver_Click"
+                                Content="Didn't get a code? Start over"
+                                IsEnabled="{x:Bind ViewModel.CanEditSignIn, Mode=OneWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            Orientation="Horizontal"
+                            Spacing="10"
+                            Visibility="{x:Bind ViewModel.IsSigningIn, Mode=OneWay, Converter={StaticResource Visible}}">
+                            <ProgressRing
+                                Width="18"
+                                Height="18"
+                                IsActive="{x:Bind ViewModel.IsSigningIn, Mode=OneWay}" />
+                            <TextBlock
+                                MaxWidth="320"
+                                VerticalAlignment="Center"
+                                Foreground="#5D677A"
+                                Text="{x:Bind ViewModel.SignInProgressText, Mode=OneWay}"
+                                TextWrapping="WrapWholeWords" />
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>

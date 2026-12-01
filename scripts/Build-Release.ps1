@@ -101,6 +101,9 @@ foreach ($arch in $Architecture) {
     New-Item "$stage\worker" -ItemType Directory | Out-Null
     Copy-Item "$root\worker\*.py" "$stage\worker"
     Copy-Item "$root\worker\requirements*.txt" "$stage\worker"
+    # Ship bytecode so the first sign-in doesn't spend seconds compiling Python (slow under ARM64 emulation).
+    & "$runtime\python.exe" -E -s -m compileall -q -j 0 --invalidation-mode unchecked-hash "$runtime\Lib" "$stage\worker" | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Some Python files in the $arch runtime could not be precompiled." }
     Copy-Item "$root\README.md" "$stage\README.md"
     Copy-Item "$root\THIRD-PARTY-NOTICES.md" "$stage\THIRD-PARTY-NOTICES.md"
 

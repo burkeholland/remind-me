@@ -9,7 +9,14 @@ import sys
 from typing import Any
 
 from pyicloud import PyiCloudService
-from pyicloud.exceptions import PyiCloudConnectionException
+from pyicloud.exceptions import (
+    PyiCloudAcceptTermsException,
+    PyiCloudAccountLockedException,
+    PyiCloudConnectionException,
+    PyiCloudFailedLoginException,
+    PyiCloudPasswordException,
+    PyiCloudServiceNotActivatedException,
+)
 from pyicloud.common.cloudkit import CKErrorItem, CKRecord, CKZoneChangesZoneReq
 from pyicloud.common.cloudkit.models import CKTombstoneRecord
 from pyicloud.services.reminders import Reminder, RemindersList
@@ -442,6 +449,26 @@ class Runtime:
 def _error(error: BaseException) -> dict[str, str]:
     if isinstance(error, RuntimeErrorCategory):
         return {"category": error.category, "message": str(error)}
+    if isinstance(error, PyiCloudAccountLockedException):
+        return {
+            "category": "reauthentication",
+            "message": "Your Apple account is locked. Unlock it at iforgot.apple.com, then try again.",
+        }
+    if isinstance(error, PyiCloudAcceptTermsException):
+        return {
+            "category": "reauthentication",
+            "message": "Apple needs you to accept new terms. Sign in at icloud.com once, then try again.",
+        }
+    if isinstance(error, PyiCloudServiceNotActivatedException):
+        return {
+            "category": "reauthentication",
+            "message": "iCloud isn't fully set up for this account. Sign in at icloud.com once, then try again.",
+        }
+    if isinstance(error, (PyiCloudFailedLoginException, PyiCloudPasswordException)):
+        return {
+            "category": "reauthentication",
+            "message": "Apple didn't accept that email and password. Check them and try again.",
+        }
     if isinstance(error, (PyiCloudConnectionException, ConnectionError, Timeout)):
         return {
             "category": "connection",

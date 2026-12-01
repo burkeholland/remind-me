@@ -57,8 +57,14 @@ public sealed partial class MainWindow : Window
         {
             page.Notifications.ReminderActivated += OpenReminder;
             UpdatePinVisual(page.ViewModel.AlwaysOnTop);
+            UpdateSidebarToggle(page.ViewModel.CanUseApp);
             page.ViewModel.PropertyChanged += (_, args) =>
             {
+                if (args.PropertyName == nameof(MainViewModel.CanUseApp))
+                {
+                    UpdateSidebarToggle(page.ViewModel.CanUseApp);
+                    return;
+                }
                 if (args.PropertyName != nameof(MainViewModel.AlwaysOnTop))
                 {
                     return;
@@ -122,6 +128,13 @@ public sealed partial class MainWindow : Window
         {
             await page.SetAlwaysOnTopAsync(!page.ViewModel.AlwaysOnTop);
         }
+    }
+
+    private void UpdateSidebarToggle(bool visible)
+    {
+        // The sign-in screen has no sidebar, so a hamburger there would do nothing.
+        SidebarToggleButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        UpdateTitleBarInputRegions();
     }
 
     private void UpdatePinVisual(bool pinned)

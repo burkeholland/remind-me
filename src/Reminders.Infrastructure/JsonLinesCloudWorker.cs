@@ -254,8 +254,10 @@ public sealed class JsonLinesCloudWorker : ICloudWorker
         }
         try
         {
-            await RequestAsync<object?>("shutdown", new { }, CancellationToken.None);
-            using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            // A worker stuck on a slow Apple call never answers, so don't wait for it forever.
+            using var reply = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await RequestAsync<object?>("shutdown", new { }, reply.Token);
+            using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             await _process.WaitForExitAsync(wait.Token);
         }
         catch (Exception)

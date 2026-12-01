@@ -6,7 +6,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:Reminders_App"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    Title="Reminders"
+    Title="Remind Me"
     mc:Ignorable="d">
     <Grid RequestedTheme="Light">
         <Grid.Background>
@@ -87,7 +87,7 @@
                     FontSize="13"
                     FontWeight="SemiBold"
                     Foreground="#334155"
-                    Text="Reminders" />
+                    Text="Remind Me" />
             </Grid>
                 <Button
                     x:Name="AlwaysOnTopButton"

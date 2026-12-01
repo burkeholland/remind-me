@@ -4,7 +4,11 @@ from unittest.mock import Mock
 
 from pyicloud.services.reminders import Reminder
 from pyicloud.common.cloudkit import CKZoneChangesResponse
-from pyicloud.exceptions import PyiCloudConnectionException
+from pyicloud.exceptions import (
+    PyiCloudAccountLockedException,
+    PyiCloudConnectionException,
+    PyiCloudFailedLoginException,
+)
 from requests.exceptions import ConnectionError, Timeout
 
 from worker.runtime import Runtime, RuntimeErrorCategory, _error
@@ -23,6 +27,18 @@ class RuntimeProtocolTests(unittest.TestCase):
                 self.assertIn("retry automatically", result["message"])
                 self.assertNotIn("private response", result["message"])
                 self.assertNotIn("worker stopped", result["message"])
+
+    def test_login_failures_ask_for_sign_in_with_plain_messages(self):
+        cases = (
+            (PyiCloudFailedLoginException("private response"), "email and password"),
+            (PyiCloudAccountLockedException("private response", None), "locked"),
+        )
+        for error, expected in cases:
+            with self.subTest(error=type(error).__name__):
+                result = _error(error)
+                self.assertEqual(result["category"], "reauthentication")
+                self.assertIn(expected, result["message"])
+                self.assertNotIn("private response", result["message"])
 
     def test_reminder_serialization_marks_complex_structures_read_only(self):
         value = Reminder(
