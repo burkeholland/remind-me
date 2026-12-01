@@ -12,6 +12,7 @@ permissions:
 jobs:
   portable:
     runs-on: windows-2025
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -41,6 +42,8 @@ jobs:
           if ($process.ExitCode -notin @(0, 3010)) {
             throw "ARM64 C++ tooling installation failed with exit code $($process.ExitCode)."
           }
+          Get-ChildItem "$installation\VC\Redist\MSVC" -Directory -Recurse -Filter 'Microsoft.VC*.CRT' |
+            Select-Object -ExpandProperty FullName
       - name: Build both portable downloads
         shell: pwsh
         run: .\scripts\Build-Release.ps1

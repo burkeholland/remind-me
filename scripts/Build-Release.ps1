@@ -83,10 +83,9 @@ foreach ($arch in $Architecture) {
         '-p:DebugType=none', '-p:DebugSymbols=false', "-p:Version=$Version",
         '-o', $stage, '--nologo', '-v', 'q')
 
-    $crt = Get-ChildItem "$visualStudio\VC\Redist\MSVC" -Directory |
-        Sort-Object Name -Descending |
-        ForEach-Object { Join-Path $_.FullName "$arch\Microsoft.VC143.CRT" } |
-        Where-Object { Test-Path $_ } |
+    $crt = Get-ChildItem "$visualStudio\VC\Redist\MSVC\*\$arch\Microsoft.VC*.CRT" -Directory |
+        Sort-Object FullName -Descending |
+        Select-Object -ExpandProperty FullName |
         Select-Object -First 1
     if (-not $crt) { throw "The $arch Visual C++ redistributable DLLs are not installed." }
     Copy-Item "$crt\*.dll" $stage
