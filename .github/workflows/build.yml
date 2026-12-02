@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -46,11 +48,32 @@ jobs:
             Select-Object -ExpandProperty FullName
       - name: Build both portable downloads
         shell: pwsh
-        run: .\scripts\Build-Release.ps1
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ($env:TAG) { .\scripts\Build-Release.ps1 -Version $env:TAG.TrimStart('v') }
+          else { .\scripts\Build-Release.ps1 }
       - uses: actions/upload-artifact@v4
         with:
           name: RemindMe-windows
           path: |
-            artifacts/release/0.1.0/*.zip
-            artifacts/release/0.1.0/*.sha256
+            artifacts/release/*/*.zip
+            artifacts/release/*/*.sha256
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'release'
+    needs: portable
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: RemindMe-windows
+          path: dist
+      - name: Attach downloads to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/*.zip dist/*.sha256 --clobber --repo "$GITHUB_REPOSITORY"

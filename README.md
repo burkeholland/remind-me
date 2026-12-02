@@ -108,6 +108,8 @@ the worker offline without accessing credentials, preserves third-party
 notices, and creates ZIPs and SHA-256 files under `artifacts\release\0.1.0`.
 Use `-Architecture x64` or `-Architecture arm64` to build one download.
 Existing staging folders are rejected rather than overwritten.
+Publishing a GitHub release (for example, tag `v0.1.2`) runs CI, which builds
+both ZIPs with that version and attaches them to the release automatically.
 Official downloads use standalone CPython 3.12.16; CI installs that same runtime
 with uv rather than relying on an older python.org Windows installer.
 
