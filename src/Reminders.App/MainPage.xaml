@@ -1114,7 +1114,7 @@
                         Text="MY LISTS" />
 
                     <!-- My Lists Items -->
-                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+                    <ScrollView Grid.Row="3" VerticalScrollBarVisibility="Auto">
                         <ItemsControl ItemsSource="{x:Bind ViewModel.Lists, Mode=OneWay}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="core:ReminderList">
@@ -1173,7 +1173,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </ScrollViewer>
+                    </ScrollView>
 
                 </Grid>
             </Border>
@@ -1348,7 +1348,7 @@
                     </Border>
 
                     <!-- Scrollable Sheet Content (Active List + Completed Section) -->
-                    <ScrollViewer
+                    <ScrollView
                         Grid.Row="2"
                         VerticalScrollBarVisibility="Auto">
                         <StackPanel Padding="0,0,0,12" Spacing="16">
@@ -1424,7 +1424,7 @@
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                    </ScrollViewer>
+                    </ScrollView>
                 </Grid>
             </Border>
             </NavigationView>
