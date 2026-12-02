@@ -132,10 +132,7 @@ class Runtime:
         self._configure_session(api.session)
         try:
             api.authenticate()
-            if api.requires_2sa:
-                raise RuntimeErrorCategory(
-                    "reauthentication", "Legacy two-step sign-in is not supported."
-                )
+            # pyicloud's requires_2sa is also true for modern 2FA accounts, so check 2FA first.
             if api.requires_2fa:
                 if api.security_key_names:
                     raise RuntimeErrorCategory(
@@ -155,6 +152,10 @@ class Runtime:
                     "used_stored_password": use_stored,
                     "message": "Enter the new six-digit code sent by Apple.",
                 }
+            if api.requires_2sa:
+                raise RuntimeErrorCategory(
+                    "reauthentication", "Legacy two-step sign-in is not supported."
+                )
             if not api.is_trusted_session:
                 raise RuntimeErrorCategory(
                     "reauthentication", "A trusted iCloud session was not established."

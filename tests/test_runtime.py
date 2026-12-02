@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from pyicloud.services.reminders import Reminder
 from pyicloud.common.cloudkit import CKZoneChangesResponse
@@ -39,6 +39,22 @@ class RuntimeProtocolTests(unittest.TestCase):
                 self.assertEqual(result["category"], "reauthentication")
                 self.assertIn(expected, result["message"])
                 self.assertNotIn("private response", result["message"])
+
+    def test_modern_two_factor_is_not_mistaken_for_legacy_two_step(self):
+        api = Mock(requires_2fa=True, requires_2sa=True, security_key_names=[])
+        api.request_2fa_code.return_value = True
+        with (
+            patch("worker.runtime.vault", return_value=(Mock(), "target")),
+            patch("worker.runtime.account_directory", return_value="."),
+            patch("worker.runtime.client_patch"),
+            patch("worker.runtime.PyiCloudService", return_value=api),
+            patch.object(Runtime, "_configure_session"),
+        ):
+            result = Runtime().authenticate(
+                {"username": "user@example.com", "password": "secret"}
+            )
+        self.assertTrue(result["requires_two_factor"])
+        api.request_2fa_code.assert_called_once()
 
     def test_reminder_serialization_marks_complex_structures_read_only(self):
         value = Reminder(
