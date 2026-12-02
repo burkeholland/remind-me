@@ -6,11 +6,13 @@ from pyicloud.services.reminders import Reminder
 from pyicloud.common.cloudkit import CKZoneChangesResponse
 from pyicloud.exceptions import (
     PyiCloudAccountLockedException,
+    PyiCloudAPIResponseException,
     PyiCloudConnectionException,
     PyiCloudFailedLoginException,
 )
 from requests.exceptions import ConnectionError, Timeout
 
+from worker.reminders_adapter import read_with_retry
 from worker.runtime import Runtime, RuntimeErrorCategory, _error
 
 
@@ -145,6 +147,89 @@ class RuntimeProtocolTests(unittest.TestCase):
         self.assertEqual(result["cursor"], "cursor-2")
         self.assertEqual(result["reminders"][0]["title"], "Changed")
         self.assertEqual(result["deleted_ids"], [])
+
+    def test_full_sync_pages_change_feed_and_keeps_live_private_reminders(self):
+        runtime = Runtime()
+        runtime.api = Mock()
+        runtime.api.is_trusted_session = True
+        runtime.account = "test@example.invalid"
+        service = runtime.api.reminders
+
+        def page(records, token, more):
+            return CKZoneChangesResponse.model_validate({
+                "zones": [{
+                    "zoneID": {"zoneName": "Reminders"},
+                    "records": records,
+                    "syncToken": token,
+                    "moreComing": more,
+                }]
+            })
+
+        record = lambda name: {"recordName": name, "recordType": "Reminder", "fields": {}}
+        service._raw.changes.side_effect = [
+            page([record("Reminder/keep"), {"recordName": "Reminder/gone", "deleted": True}],
+                 "page-2", True),
+            page([record("Reminder/deleted"), record("Reminder/other")], "final", False),
+        ]
+        mapped = {
+            "Reminder/keep": Reminder(id="Reminder/keep", list_id="List/mine", title="Keep"),
+            "Reminder/deleted": Reminder(
+                id="Reminder/deleted", list_id="List/mine", title="Old", deleted=True
+            ),
+            "Reminder/other": Reminder(
+                id="Reminder/other", list_id="List/shared", title="Other"
+            ),
+        }
+        service._mapper.record_to_reminder.side_effect = lambda rec: mapped[rec.recordName]
+        mine = Mock(id="List/mine", scope="private")
+
+        def load_lists(_service):
+            runtime.lists = {"List/mine": mine}
+
+        with (
+            patch.object(runtime, "_load_lists", side_effect=load_lists),
+            patch.object(Runtime, "_list", return_value={"id": "List/mine"}),
+        ):
+            result = runtime.sync({})
+
+        self.assertTrue(result["full"])
+        self.assertEqual(result["cursor"], "final")
+        self.assertEqual([item["id"] for item in result["reminders"]], ["Reminder/keep"])
+        self.assertIsNone(
+            service._raw.changes.call_args_list[0].kwargs["zone_req"].syncToken
+        )
+        self.assertEqual(
+            service._raw.changes.call_args_list[1].kwargs["zone_req"].syncToken, "page-2"
+        )
+
+
+class ReadRetryTests(unittest.TestCase):
+    @staticmethod
+    def _api_error(status, body):
+        response = Mock(status_code=status, text=body)
+        return PyiCloudAPIResponseException("reason", status, response)
+
+    def test_throttled_read_waits_and_retries(self):
+        call = Mock(side_effect=[
+            self._api_error(503, '{"serverErrorCode":"THROTTLED","retryAfter":2}'),
+            "ok",
+        ])
+        with patch("worker.reminders_adapter.sleep") as sleep:
+            self.assertEqual(read_with_retry(call), "ok")
+        sleep.assert_called_once_with(2.0)
+
+    def test_other_api_errors_are_not_retried(self):
+        call = Mock(side_effect=self._api_error(503, '{"serverErrorCode":"INTERNAL"}'))
+        with patch("worker.reminders_adapter.sleep") as sleep:
+            with self.assertRaises(PyiCloudAPIResponseException):
+                read_with_retry(call)
+        sleep.assert_not_called()
+        self.assertEqual(call.call_count, 1)
+
+    def test_throttling_is_reported_as_a_retryable_connection_error(self):
+        result = _error(self._api_error(503, '{"serverErrorCode":"THROTTLED"}'))
+        self.assertEqual(result["category"], "connection")
+        self.assertIn("retry automatically", result["message"])
 
 
 if __name__ == "__main__":

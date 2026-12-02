@@ -27,7 +27,7 @@ from requests.exceptions import ConnectionError, Timeout
 from worker import client_patch
 from worker.probe import vault
 from worker.reminders_adapter import (
-    known_personal_lists, personal_lists, reminders_in_list,
+    _throttle_delay, known_personal_lists, personal_lists, read_with_retry, reminders_in_list,
 )
 from worker.secure_storage import EncryptedStore, account_directory
 
@@ -203,14 +203,7 @@ class Runtime:
 
     def snapshot(self, _params: dict[str, Any]) -> dict[str, Any]:
         service = self._require_service()
-        checkpoint = EncryptedStore(account_directory(self.account) / "discovery.dpapi")
-        if checkpoint.load() is not None:
-            lists = known_personal_lists(service, checkpoint)
-        else:
-            lists = personal_lists(service, checkpoint=checkpoint)
-            if not all(item.scope == "private" for item in lists):
-                raise RuntimeErrorCategory("validation", "Shared lists are not supported.")
-        self.lists = {item.id: item for item in lists if item.scope == "private"}
+        self._load_lists(service)
         reminders: list[dict[str, Any]] = []
         for item in self.lists.values():
             reminders.extend(self._reminder(value) for value in reminders_in_list(service, item))
@@ -219,38 +212,53 @@ class Runtime:
             "reminders": reminders,
         }
 
-    def _current_cursor(self) -> str:
-        service = self._require_service()
-        response = service._raw.zones_list()
-        for zone in response.zones:
-            if (
-                zone.zoneID.zoneName == "Reminders"
-                and zone.zoneID.zoneType == "REGULAR_CUSTOM_ZONE"
-                and zone.syncToken
-            ):
-                return zone.syncToken
-        return service.sync_cursor()
+    def _load_lists(self, service) -> None:
+        checkpoint = EncryptedStore(account_directory(self.account) / "discovery.dpapi")
+        if checkpoint.load() is not None:
+            lists = known_personal_lists(service, checkpoint)
+        else:
+            lists = personal_lists(service, checkpoint=checkpoint)
+            if not all(item.scope == "private" for item in lists):
+                raise RuntimeErrorCategory("validation", "Shared lists are not supported.")
+        self.lists = {item.id: item for item in lists if item.scope == "private"}
 
     def sync(self, params: dict[str, Any]) -> dict[str, Any]:
         cursor = params.get("cursor")
         if not isinstance(cursor, str) or not cursor:
-            current = self._current_cursor()
-            snapshot = self.snapshot({})
+            # Paging the change feed from the start avoids the burst of record lookups
+            # that Apple throttles on a newly trusted session.
+            service = self._require_service()
+            self._load_lists(service)
+            reminders, _deleted, next_cursor = self._read_changes(service, None)
             return {
                 "full": True,
-                "cursor": current,
-                "lists": snapshot["lists"],
-                "reminders": snapshot["reminders"],
+                "cursor": next_cursor,
+                "lists": [self._list(item) for item in self.lists.values()],
+                "reminders": [
+                    item for item in reminders if item.get("list_id") in self.lists
+                ],
                 "deleted_ids": [],
             }
 
         service = self._require_service()
+        reminders, deleted, next_cursor = self._read_changes(service, cursor)
+        return {
+            "full": False,
+            "cursor": next_cursor,
+            "lists": [],
+            "reminders": reminders,
+            "deleted_ids": deleted,
+        }
+
+    def _read_changes(
+        self, service, cursor: str | None
+    ) -> tuple[list[dict[str, Any]], list[str], str]:
         reminders: list[dict[str, Any]] = []
         deleted: list[str] = []
         next_cursor = cursor
         more = True
         while more:
-            response = service._raw.changes(
+            response = read_with_retry(lambda: service._raw.changes(
                 zone_req=CKZoneChangesZoneReq(
                     zoneID={
                         "zoneName": "Reminders",
@@ -261,7 +269,7 @@ class Runtime:
                     reverse=False,
                 ),
                 results_limit=2000,
-            )
+            ))
             if len(response.zones) != 1 or response.zones[0].zoneID.zoneName != "Reminders":
                 raise RuntimeErrorCategory(
                     "icloud", "Apple did not return the requested Reminders changes."
@@ -288,13 +296,11 @@ class Runtime:
                 )
             next_cursor = zone.syncToken or next_cursor
             more = bool(zone.moreComing)
-        return {
-            "full": False,
-            "cursor": next_cursor,
-            "lists": [],
-            "reminders": reminders,
-            "deleted_ids": deleted,
-        }
+        if not next_cursor:
+            raise RuntimeErrorCategory(
+                "icloud", "Apple did not return a Reminders sync token."
+            )
+        return reminders, deleted, next_cursor
 
     @staticmethod
     def _datetime(value: object) -> datetime | None:
@@ -475,6 +481,11 @@ def _error(error: BaseException) -> dict[str, str]:
             "category": "connection",
             "message": "Cannot reach iCloud. Your cached reminders and queued edits "
             "are safe on this PC. Sync will retry automatically.",
+        }
+    if _throttle_delay(error) is not None:
+        return {
+            "category": "connection",
+            "message": "Apple is busy right now. Sync will retry automatically.",
         }
     if isinstance(error, RemindersAuthError):
         return {"category": "reauthentication", "message": "Sign in to iCloud again."}

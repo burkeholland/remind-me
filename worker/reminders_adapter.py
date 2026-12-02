@@ -1,19 +1,62 @@
 """Pinned, resumable initial discovery of private Reminders lists."""
 
 from collections.abc import Callable
+import json
+import time
+from typing import TypeVar
 
 from pydantic import ValidationError
 from pyicloud.common.cloudkit import (
     CKErrorItem, CKRecord, CKZoneChangesZoneReq, CKZoneID, CKZoneIDReq,
 )
+from pyicloud.common.cloudkit.client import CloudKitRateLimited
 from pyicloud.common.cloudkit.models import CKTombstoneRecord
+from pyicloud.exceptions import PyiCloudAPIResponseException
 from pyicloud.services.reminders import Reminder, RemindersList, RemindersService
 
 from worker.secure_storage import EncryptedStore
 
+T = TypeVar("T")
+READ_ATTEMPTS = 8
+MAX_READ_DELAY = 30.0
+sleep: Callable[[float], None] = time.sleep
+
 
 class SnapshotError(RuntimeError):
     pass
+
+
+def _throttle_delay(error: BaseException) -> float | None:
+    """Return Apple's requested wait for a throttled read, or None if not throttled."""
+    if isinstance(error, CloudKitRateLimited):
+        return error.retry_after or 1.0
+    if not isinstance(error, PyiCloudAPIResponseException):
+        return None
+    response = error.response
+    status = getattr(response, "status_code", None) or error.code
+    if status not in (429, 503, "429", "503"):
+        return None
+    try:
+        body = json.loads(response.text) if response is not None else {}
+    except (TypeError, ValueError):
+        body = {}
+    if status in (503, "503") and body.get("serverErrorCode") not in (None, "THROTTLED"):
+        return None
+    retry_after = body.get("retryAfter")
+    return float(retry_after) if isinstance(retry_after, (int, float)) else 1.0
+
+
+def read_with_retry(call: Callable[[], T]) -> T:
+    """Run an idempotent CloudKit read, waiting out Apple's rate limits."""
+    for attempt in range(READ_ATTEMPTS):
+        try:
+            return call()
+        except (CloudKitRateLimited, PyiCloudAPIResponseException) as error:
+            delay = _throttle_delay(error)
+            if delay is None or attempt == READ_ATTEMPTS - 1:
+                raise
+            sleep(min(MAX_READ_DELAY, max(delay, 1.0) * 2 ** attempt))
+    raise AssertionError("unreachable")
 
 
 def known_personal_lists(
@@ -30,13 +73,13 @@ def known_personal_lists(
     for item in known:
         if item.scope != "private":
             raise SnapshotError("The cached inventory contains an unsupported shared list.")
-        response = service._raw.lookup(
+        response = read_with_retry(lambda: service._raw.lookup(
             record_names=[item.id],
             zone_id=CKZoneIDReq(
                 zoneName=item.zone_name, zoneType="REGULAR_CUSTOM_ZONE",
                 ownerRecordName=item.zone_owner,
             ),
-        )
+        ))
         if (
             len(response.records) != 1
             or not isinstance(response.records[0], CKRecord)
@@ -67,13 +110,13 @@ def reminders_in_list(
     result = []
     for offset in range(0, len(names), 100):
         batch = names[offset:offset + 100]
-        response = service._raw.lookup(
+        response = read_with_retry(lambda: service._raw.lookup(
             record_names=batch,
             zone_id=CKZoneIDReq(
                 zoneName=current.zone_name, zoneType="REGULAR_CUSTOM_ZONE",
                 ownerRecordName=current.zone_owner,
             ),
-        )
+        ))
         if len(response.records) != len(batch):
             raise SnapshotError("Apple returned an incomplete reminder lookup batch.")
         returned = set()
@@ -128,7 +171,7 @@ def personal_lists(
     while True:
         # List is not queryable on this account. Read latest-first with the
         # client's typed change API; filtered empty pages still advance.
-        response = service._raw.changes(
+        response = read_with_retry(lambda: service._raw.changes(
             zone_req=CKZoneChangesZoneReq(
                 zoneID=CKZoneID(
                     zoneName="Reminders", zoneType="REGULAR_CUSTOM_ZONE"
@@ -139,7 +182,7 @@ def personal_lists(
                 reverse=True,
             ),
             results_limit=2000,
-        )
+        ))
         if len(response.zones) != 1:
             raise SnapshotError("Apple did not return the requested Reminders zone.")
         zone = response.zones[0]

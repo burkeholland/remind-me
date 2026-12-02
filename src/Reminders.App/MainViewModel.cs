@@ -626,11 +626,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return;
         }
         IsBusy = true;
-        Status = "Syncing...";
+        var firstDownload = Lists.Count == 0;
+        Status = firstDownload
+            ? "Downloading your reminders. The first sync can take a few minutes..."
+            : "Syncing...";
+        if (firstDownload)
+        {
+            SignInProgressText = "Downloading your reminders from iCloud. The first sync can take a few minutes, so keep the app open.";
+        }
         try
         {
             using var timeout = new CancellationTokenSource(
-                TimeSpan.FromSeconds(Lists.Count == 0 ? 180 : 45));
+                firstDownload ? TimeSpan.FromMinutes(20) : TimeSpan.FromSeconds(90));
             SyncResult result;
             try
             {
@@ -638,8 +645,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested)
             {
+                // The worker is still busy with the abandoned request, so start a fresh one.
+                await RestartWorkerAsync();
+                IsAuthenticated = false;
                 HasSyncError = true;
-                Status = "Cached reminders ready. Apple sync will retry.";
+                Status = "Apple took too long to respond. Sync will retry.";
                 return;
             }
             await RefreshCachedAsync();
