@@ -202,6 +202,53 @@ class RuntimeProtocolTests(unittest.TestCase):
             service._raw.changes.call_args_list[1].kwargs["zone_req"].syncToken, "page-2"
         )
 
+    def test_first_sync_reads_newest_first_and_finishes_on_the_starting_cursor(self):
+        runtime = Runtime()
+        runtime.api = Mock()
+        runtime.api.is_trusted_session = True
+        runtime.account = "test@example.invalid"
+        service = runtime.api.reminders
+        service._raw.current_sync_token.return_value = "now"
+
+        def page(name, token, more):
+            return CKZoneChangesResponse.model_validate({
+                "zones": [{
+                    "zoneID": {"zoneName": "Reminders"},
+                    "records": [{"recordName": name, "recordType": "Reminder", "fields": {}}],
+                    "syncToken": token,
+                    "moreComing": more,
+                }]
+            })
+
+        service._raw.changes.side_effect = [
+            page("Reminder/new", "older-1", True),
+            page("Reminder/old", "older-2", False),
+        ]
+        service._mapper.record_to_reminder.side_effect = lambda rec: Reminder(
+            id=rec.recordName, list_id="List/mine", title=rec.recordName
+        )
+
+        def load_lists(_service):
+            runtime.lists = {"List/mine": Mock(id="List/mine")}
+
+        with (
+            patch.object(runtime, "_load_lists", side_effect=load_lists),
+            patch.object(Runtime, "_list", return_value={"id": "List/mine"}),
+        ):
+            first = runtime.sync({})
+            rest = runtime.sync({"cursor": first["cursor"]})
+
+        self.assertTrue(first["full"])
+        self.assertTrue(first["more"])
+        self.assertEqual([item["id"] for item in first["reminders"]], ["Reminder/new"])
+        self.assertFalse(rest["full"])
+        self.assertFalse(rest["more"])
+        self.assertEqual(rest["cursor"], "now")
+        self.assertEqual([item["id"] for item in rest["reminders"]], ["Reminder/old"])
+        requests = [call.kwargs["zone_req"] for call in service._raw.changes.call_args_list]
+        self.assertTrue(all(request.reverse for request in requests))
+        self.assertEqual([request.syncToken for request in requests], [None, "older-1"])
+
 
 class ReadRetryTests(unittest.TestCase):
     @staticmethod

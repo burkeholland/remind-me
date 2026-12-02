@@ -12,7 +12,11 @@ public sealed class SyncService(
 
     public bool IsRunning => _syncGate.CurrentCount == 0;
 
-    public async Task<SyncResult> SyncAsync(CancellationToken cancellationToken = default)
+    public Task<SyncResult> SyncAsync(CancellationToken cancellationToken = default) =>
+        SyncAsync(null, cancellationToken);
+
+    public async Task<SyncResult> SyncAsync(
+        Func<int, Task>? batchLoaded, CancellationToken cancellationToken = default)
     {
         if (DateTimeOffset.UtcNow < _notBefore)
         {
@@ -27,42 +31,31 @@ public sealed class SyncService(
         try
         {
             var cursor = await repository.GetStateAsync("reminder_cursor", cancellationToken);
-            var delta = await worker.SyncAsync(cursor, cancellationToken);
+            var downloaded = 0;
+            var replaced = false;
+            ReminderSync delta;
+            IReadOnlyList<ReminderItem> snapshot;
+            do
+            {
+                delta = await worker.SyncAsync(cursor, cancellationToken);
+                snapshot = await ApplyAsync(delta, cancellationToken);
+                await repository.SetStateAsync("reminder_cursor", delta.Cursor, cancellationToken);
+                replaced |= delta.Full;
+                downloaded = replaced ? snapshot.Count : downloaded + delta.Reminders.Count;
+                if (delta.More && string.Equals(cursor, delta.Cursor, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException("iCloud repeated a sync position.");
+                }
+                cursor = delta.Cursor;
+                if (delta.More && batchLoaded is not null)
+                {
+                    await batchLoaded(snapshot.Count);
+                }
+            }
+            while (delta.More);
+
             var pending = await repository.GetPendingMutationsAsync(cancellationToken);
-            IReadOnlyList<ReminderList> lists;
-            IReadOnlyList<ReminderItem> reminders;
-            if (delta.Full)
-            {
-                lists = delta.Lists;
-                reminders = delta.Reminders;
-            }
-            else
-            {
-                lists = await repository.GetListsAsync(cancellationToken);
-                var merged = (await repository.GetRemindersAsync(cancellationToken: cancellationToken))
-                    .ToDictionary(item => item.Id, StringComparer.Ordinal);
-                foreach (var removed in delta.DeletedIds)
-                {
-                    merged.Remove(removed);
-                }
-                foreach (var item in delta.Reminders)
-                {
-                    if (item.Deleted)
-                    {
-                        merged.Remove(item.Id);
-                    }
-                    else
-                    {
-                        merged[item.Id] = item;
-                    }
-                }
-                reminders = merged.Values.ToList();
-            }
-            var snapshot = new ReminderSnapshot(lists, reminders);
-            await repository.ReplaceSnapshotAsync(snapshot, cancellationToken);
-            await repository.SetStateAsync("reminder_cursor", delta.Cursor, cancellationToken);
-            var remote = snapshot.Reminders.ToDictionary(
-                item => item.Id, StringComparer.Ordinal);
+            var remote = snapshot.ToDictionary(item => item.Id, StringComparer.Ordinal);
             var sent = 0;
             var conflicts = 0;
 
@@ -143,7 +136,7 @@ public sealed class SyncService(
             _consecutiveFailures = 0;
             _notBefore = DateTimeOffset.MinValue;
             return new SyncResult(
-                delta.Full ? snapshot.Reminders.Count : delta.Reminders.Count,
+                downloaded,
                 sent,
                 conflicts,
                 DateTimeOffset.UtcNow);
@@ -159,5 +152,42 @@ public sealed class SyncService(
         {
             _syncGate.Release();
         }
+    }
+
+    private async Task<IReadOnlyList<ReminderItem>> ApplyAsync(
+        ReminderSync delta, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ReminderList> lists;
+        IReadOnlyList<ReminderItem> reminders;
+        if (delta.Full)
+        {
+            lists = delta.Lists;
+            reminders = delta.Reminders;
+        }
+        else
+        {
+            lists = await repository.GetListsAsync(cancellationToken);
+            var merged = (await repository.GetRemindersAsync(cancellationToken: cancellationToken))
+                .ToDictionary(item => item.Id, StringComparer.Ordinal);
+            foreach (var removed in delta.DeletedIds)
+            {
+                merged.Remove(removed);
+            }
+            foreach (var item in delta.Reminders)
+            {
+                if (item.Deleted)
+                {
+                    merged.Remove(item.Id);
+                }
+                else
+                {
+                    merged[item.Id] = item;
+                }
+            }
+            reminders = merged.Values.ToList();
+        }
+        await repository.ReplaceSnapshotAsync(
+            new ReminderSnapshot(lists, reminders), cancellationToken);
+        return reminders;
     }
 }

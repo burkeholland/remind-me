@@ -641,7 +641,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
             SyncResult result;
             try
             {
-                result = await _sync.SyncAsync(timeout.Token);
+                result = await _sync.SyncAsync(async cached =>
+                {
+                    // Each batch proves Apple is responding, so give the next one a fresh window.
+                    timeout.CancelAfter(TimeSpan.FromMinutes(5));
+                    await RefreshCachedAsync();
+                    if (_isLoadingFirstSync)
+                    {
+                        _isLoadingFirstSync = false;
+                        OnPropertyChanged(nameof(CanUseApp));
+                    }
+                    Status = $"Loading older reminders... {cached:N0} so far.";
+                }, timeout.Token);
             }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested)
             {

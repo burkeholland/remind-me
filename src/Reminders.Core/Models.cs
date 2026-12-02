@@ -392,7 +392,8 @@ public sealed record ReminderSync(
     [property: JsonPropertyName("cursor")] string Cursor,
     [property: JsonPropertyName("lists")] IReadOnlyList<ReminderList> Lists,
     [property: JsonPropertyName("reminders")] IReadOnlyList<ReminderItem> Reminders,
-    [property: JsonPropertyName("deleted_ids")] IReadOnlyList<string> DeletedIds);
+    [property: JsonPropertyName("deleted_ids")] IReadOnlyList<string> DeletedIds,
+    [property: JsonPropertyName("more")] bool More = false);
 
 public sealed record ConnectionResult(
     bool Trusted,

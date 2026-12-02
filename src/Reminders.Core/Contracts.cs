@@ -85,5 +85,13 @@ public sealed class ReauthenticationRequiredException(string message) : InvalidO
 public interface ISyncService
 {
     bool IsRunning { get; }
-    Task<SyncResult> SyncAsync(CancellationToken cancellationToken = default);
+    Task<SyncResult> SyncAsync(CancellationToken cancellationToken = default) =>
+        SyncAsync(null, cancellationToken);
+
+    /// <summary>
+    /// Syncs with iCloud. A first sync arrives in batches; <paramref name="batchLoaded"/>
+    /// runs after each saved batch with the number of reminders cached so far.
+    /// </summary>
+    Task<SyncResult> SyncAsync(
+        Func<int, Task>? batchLoaded, CancellationToken cancellationToken = default);
 }

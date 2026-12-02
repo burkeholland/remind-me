@@ -17,7 +17,12 @@ from pyicloud.exceptions import (
     PyiCloudPasswordException,
     PyiCloudServiceNotActivatedException,
 )
-from pyicloud.common.cloudkit import CKErrorItem, CKRecord, CKZoneChangesZoneReq
+from pyicloud.common.cloudkit import (
+    CKErrorItem,
+    CKRecord,
+    CKZoneChangesZoneReq,
+    CKZoneIDReq,
+)
 from pyicloud.common.cloudkit.models import CKTombstoneRecord
 from pyicloud.services.reminders import Reminder, RemindersList
 from pyicloud.services.reminders.exceptions import RemindersApiError, RemindersAuthError
@@ -224,14 +229,21 @@ class Runtime:
 
     def sync(self, params: dict[str, Any]) -> dict[str, Any]:
         cursor = params.get("cursor")
+        backfill = self._parse_backfill(cursor)
+        if backfill is not None:
+            return self._continue_backfill(*backfill)
         if not isinstance(cursor, str) or not cursor:
-            # Paging the change feed from the start avoids the burst of record lookups
-            # that Apple throttles on a newly trusted session.
             service = self._require_service()
             self._load_lists(service)
-            reminders, _deleted, next_cursor = self._read_changes(service, None)
+            now = self._current_cursor(service)
+            if now is not None:
+                return self._start_backfill(service, now)
+            # Paging the change feed from the start avoids the burst of record lookups
+            # that Apple throttles on a newly trusted session.
+            reminders, _deleted, next_cursor, _more = self._read_changes(service, None)
             return {
                 "full": True,
+                "more": False,
                 "cursor": next_cursor,
                 "lists": [self._list(item) for item in self.lists.values()],
                 "reminders": [
@@ -241,23 +253,97 @@ class Runtime:
             }
 
         service = self._require_service()
-        reminders, deleted, next_cursor = self._read_changes(service, cursor)
+        reminders, deleted, next_cursor, _more = self._read_changes(service, cursor)
         return {
             "full": False,
+            "more": False,
             "cursor": next_cursor,
             "lists": [],
             "reminders": reminders,
             "deleted_ids": deleted,
         }
 
+    # Apple returns only about 70 reminders per change page, so a large history takes
+    # minutes to download. First sync reads the history newest-first in short batches
+    # so recent reminders appear right away, then resumes incremental sync from a
+    # cursor taken before the backfill started.
+    BACKFILL_PREFIX = "backfill1:"
+    FIRST_BACKFILL_PAGES = 1
+    BACKFILL_PAGES = 8
+
+    @classmethod
+    def _parse_backfill(cls, cursor: object) -> tuple[str, str] | None:
+        if not isinstance(cursor, str) or not cursor.startswith(cls.BACKFILL_PREFIX):
+            return None
+        try:
+            state = json.loads(cursor[len(cls.BACKFILL_PREFIX):])
+            now, position = state["now"], state["position"]
+        except (ValueError, TypeError, KeyError):
+            return None
+        if not isinstance(now, str) or not isinstance(position, str) or not now or not position:
+            return None
+        return now, position
+
+    @classmethod
+    def _backfill_cursor(cls, now: str, position: str) -> str:
+        return cls.BACKFILL_PREFIX + json.dumps(
+            {"now": now, "position": position}, separators=(",", ":")
+        )
+
+    @staticmethod
+    def _current_cursor(service) -> str | None:
+        token = read_with_retry(lambda: service._raw.current_sync_token(
+            zone_id=CKZoneIDReq(zoneName="Reminders", zoneType="REGULAR_CUSTOM_ZONE"),
+        ))
+        return token if isinstance(token, str) and token else None
+
+    def _backfill_result(
+        self, now: str, reminders, deleted, position: str, more: bool, *, full: bool
+    ) -> dict[str, Any]:
+        if self.lists:
+            reminders = [item for item in reminders if item.get("list_id") in self.lists]
+        return {
+            "full": full,
+            "more": more,
+            "cursor": self._backfill_cursor(now, position) if more else now,
+            "lists": [self._list(item) for item in self.lists.values()] if full else [],
+            "reminders": reminders,
+            "deleted_ids": deleted,
+        }
+
+    def _start_backfill(self, service, now: str) -> dict[str, Any]:
+        reminders, deleted, position, more = self._read_changes(
+            service, None, reverse=True, max_pages=self.FIRST_BACKFILL_PAGES
+        )
+        return self._backfill_result(now, reminders, deleted, position, more, full=True)
+
+    def _continue_backfill(self, now: str, position: str) -> dict[str, Any]:
+        service = self._require_service()
+        try:
+            reminders, deleted, position, more = self._read_changes(
+                service, position, reverse=True, max_pages=self.BACKFILL_PAGES
+            )
+        except RemindersApiError:
+            # Apple may expire an abandoned backfill position; start over cleanly.
+            self._load_lists(service)
+            return self._start_backfill(service, self._current_cursor(service) or now)
+        return self._backfill_result(now, reminders, deleted, position, more, full=False)
+
     def _read_changes(
-        self, service, cursor: str | None
-    ) -> tuple[list[dict[str, Any]], list[str], str]:
+        self,
+        service,
+        cursor: str | None,
+        *,
+        reverse: bool = False,
+        max_pages: int | None = None,
+    ) -> tuple[list[dict[str, Any]], list[str], str, bool]:
         reminders: list[dict[str, Any]] = []
         deleted: list[str] = []
         next_cursor = cursor
         more = True
-        while more:
+        pages = 0
+        while more and (max_pages is None or pages < max_pages):
+            pages += 1
             response = read_with_retry(lambda: service._raw.changes(
                 zone_req=CKZoneChangesZoneReq(
                     zoneID={
@@ -266,7 +352,7 @@ class Runtime:
                     },
                     desiredRecordTypes=["Reminder"],
                     syncToken=next_cursor,
-                    reverse=False,
+                    reverse=reverse,
                 ),
                 results_limit=2000,
             ))
@@ -300,7 +386,7 @@ class Runtime:
             raise RuntimeErrorCategory(
                 "icloud", "Apple did not return a Reminders sync token."
             )
-        return reminders, deleted, next_cursor
+        return reminders, deleted, next_cursor, more
 
     @staticmethod
     def _datetime(value: object) -> datetime | None:

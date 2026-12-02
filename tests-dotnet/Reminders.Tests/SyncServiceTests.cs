@@ -84,6 +84,38 @@ public sealed class SyncServiceTests
     }
 
     [TestMethod]
+    public async Task BatchedFirstSyncShowsEachBatchAndKeepsEverything()
+    {
+        static ReminderItem Item(string id) =>
+            new() { Id = id, ListId = "List/example", Title = id };
+        var worker = new FakeWorker();
+        worker.Deltas.Enqueue(new ReminderSync(
+            true, "backfill-1", [new ReminderList("List/example", "Reminders")],
+            [Item("Reminder/new")], [], More: true));
+        worker.Deltas.Enqueue(new ReminderSync(
+            false, "backfill-2", [], [Item("Reminder/old")], [], More: true));
+        worker.Deltas.Enqueue(new ReminderSync(
+            false, "now", [], [Item("Reminder/oldest")], ["Reminder/new"]));
+        await using var context = await TestRepository.CreateAsync();
+        var sync = new SyncService(context.Repository, worker);
+        var batches = new List<int>();
+
+        var result = await sync.SyncAsync(cached =>
+        {
+            batches.Add(cached);
+            return Task.CompletedTask;
+        });
+
+        CollectionAssert.AreEqual(new[] { 1, 2 }, batches);
+        CollectionAssert.AreEqual(
+            new[] { null, "backfill-1", "backfill-2" }, worker.Cursors);
+        Assert.AreEqual(2, result.Downloaded);
+        Assert.AreEqual("now", await context.Repository.GetStateAsync("reminder_cursor"));
+        Assert.IsNull(await context.Repository.GetReminderAsync("Reminder/new"));
+        Assert.IsNotNull(await context.Repository.GetReminderAsync("Reminder/oldest"));
+    }
+
+    [TestMethod]
     public void ReminderItemExposesInlineAndCompletedPresentationState()
     {
         var item = new ReminderItem
@@ -126,6 +158,8 @@ public sealed class SyncServiceTests
     private sealed class FakeWorker : ICloudWorker
     {
         public ReminderSync Delta { get; set; } = new(true, "cursor-1", [], [], []);
+        public Queue<ReminderSync> Deltas { get; } = new();
+        public List<string?> Cursors { get; } = [];
         public int CreateCalls { get; private set; }
         public int UpdateCalls { get; private set; }
 
@@ -139,8 +173,11 @@ public sealed class SyncServiceTests
             Task.FromResult(new ConnectionResult(true, false, false));
 
         public Task<ReminderSync> SyncAsync(
-            string? cursor, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Delta);
+            string? cursor, CancellationToken cancellationToken = default)
+        {
+            Cursors.Add(cursor);
+            return Task.FromResult(Deltas.Count > 0 ? Deltas.Dequeue() : Delta);
+        }
 
         public Task<ReminderItem> CreateAsync(
             ReminderItem reminder, string clientMutationId,
