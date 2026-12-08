@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Remind Me for Windows</title>
+  <meta name="description" content="An unofficial Windows app that syncs with your iCloud reminders. Not affiliated with Apple.">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <style>
+    :root { --bg:#f7f8fa; --fg:#111827; --muted:#5b6472; --line:#e5e7eb; --card:#fff; --blue:#2563eb; --soft:#eff4ff; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#0f1115; --fg:#f3f4f6; --muted:#9aa3b2; --line:#262a33; --card:#171a21; --blue:#60a5fa; --soft:#172036; }
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--fg); line-height:1.55; }
+    a { color:var(--blue); }
+    .wrap { max-width:960px; margin:0 auto; padding:0 24px; }
+
+    header { display:flex; align-items:center; justify-content:space-between; padding:22px 0; }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:600; color:var(--fg); text-decoration:none; }
+    .brand img { width:28px; height:28px; }
+    header a.gh { color:var(--muted); text-decoration:none; font-size:15px; }
+
+    .hero > *, .three > * { min-width:0; }
+    .hero { display:grid; grid-template-columns:1fr 1fr; gap:56px; align-items:center; padding:56px 0 80px; }
+    h1 { font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; font-size:52px; line-height:1.05; letter-spacing:-.02em; margin:0 0 16px; }
+    .lede { font-size:19px; color:var(--muted); margin:0 0 28px; }
+    .btn { display:inline-block; padding:13px 22px; border-radius:10px; background:#2563eb; color:#fff; font-weight:600; text-decoration:none; }
+    .btn:hover { filter:brightness(1.08); }
+    .meta { font-size:13px; color:var(--muted); margin-top:14px; }
+
+    .mock { background:var(--card); border:1px solid var(--line); border-radius:12px; box-shadow:0 24px 60px -24px rgba(15,23,42,.35); overflow:hidden; font-size:13px; }
+    .mock .body { display:grid; grid-template-columns:130px 1fr; min-height:300px; }
+    .mock aside { border-right:1px solid var(--line); padding:12px 8px; }
+    .mock aside div { padding:6px 10px; border-radius:6px; display:flex; justify-content:space-between; color:var(--muted); }
+    .mock aside .on { background:var(--soft); color:var(--fg); font-weight:600; }
+    .mock main { padding:18px 20px; }
+    .mock h3 { margin:0 0 10px; font-size:20px; }
+    .mock .row { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); }
+    .mock .row:last-child { border-bottom:0; }
+    .mock .ring { width:16px; height:16px; border-radius:50%; border:1.5px solid var(--muted); flex:none; }
+    .mock .t { flex:1; }
+    .mock .d { color:var(--muted); font-size:12px; }
+
+    section { border-top:1px solid var(--line); padding:56px 0; }
+    .three { display:grid; grid-template-columns:repeat(3,1fr); gap:32px; }
+    .three h4 { margin:0 0 4px; font-size:16px; }
+    .three p { margin:0; color:var(--muted); font-size:15px; }
+
+    .notice h2 { font-size:22px; margin:0 0 12px; }
+    .notice ul { margin:0; padding-left:20px; color:var(--muted); }
+    .notice li { margin-bottom:8px; }
+    .notice strong { color:var(--fg); }
+
+    footer { border-top:1px solid var(--line); padding:32px 0 48px; color:var(--muted); font-size:13px; }
+    footer p { margin:0 0 6px; }
+
+    @media (max-width:820px) {
+      .hero { grid-template-columns:1fr; gap:40px; padding-top:24px; }
+      h1 { font-size:40px; }
+      .three { grid-template-columns:1fr; gap:20px; }
+      .mock .body { grid-template-columns:1fr; }
+      .mock aside { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./"><img src="logo.svg" alt="">Remind Me</a>
+      <a class="gh" href="https://github.com/burkeholland/remind-me">GitHub</a>
+    </header>
+
+    <div class="hero">
+      <div>
+        <h1>Your reminders, on Windows.</h1>
+        <p class="lede">A small, native app that syncs with the reminders in your iCloud account.</p>
+        <a class="btn" id="dl" href="https://github.com/burkeholland/remind-me/releases/latest">Download for Windows</a>
+        <p class="meta"><span id="ver">Free</span> · Windows 11 · Unofficial · <a id="other" href="https://github.com/burkeholland/remind-me/releases/latest">Other downloads</a></p>
+      </div>
+
+      <div class="mock" role="img" aria-label="Remind Me app with sample reminders">
+        <div class="body">
+          <aside>
+            <div class="on"><span>Today</span><span>4</span></div>
+            <div><span>Scheduled</span><span>9</span></div>
+            <div><span>Home</span><span>7</span></div>
+            <div><span>Work</span><span>11</span></div>
+          </aside>
+          <main>
+            <h3>Today</h3>
+            <div class="row"><span class="ring"></span><span class="t">Renew library books</span><span class="d">9:00 AM</span></div>
+            <div class="row"><span class="ring"></span><span class="t">Send slides to Priya</span><span class="d">11:30 AM</span></div>
+            <div class="row"><span class="ring"></span><span class="t">Pick up dry cleaning</span><span class="d">5:00 PM</span></div>
+            <div class="row"><span class="ring"></span><span class="t">Water the plants</span><span class="d">7:00 PM</span></div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section>
+    <div class="wrap three">
+      <div><h4>Syncs both ways</h4><p>Add, edit, and check off reminders. They show up on your phone too.</p></div>
+      <div><h4>Stays out of the way</h4><p>Windows notifications, plus a compact view you can pin on top.</p></div>
+      <div><h4>Keeps your login local</h4><p>Credentials stay in Windows Credential Manager on your PC.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap notice">
+      <h2>Before you download</h2>
+      <ul>
+        <li><strong>Not an Apple product.</strong> This is an independent hobby project. It is not affiliated with, endorsed by, or supported by Apple Inc.</li>
+        <li><strong>It may stop working at any time.</strong> Apple has no public reminders API for Windows. The app relies on unofficial services through the open-source <a href="https://github.com/timlaing/pyicloud">pyicloud</a> library, and Apple can change them without notice.</li>
+        <li><strong>Use at your own risk.</strong> Provided "as is," with no warranty. A sync bug could change or delete reminders, so keep a backup of anything important.</li>
+        <li><strong>Unsigned build.</strong> Windows SmartScreen may warn you before it runs. Each release includes SHA-256 checksums.</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <p>Apple, iCloud, and Reminders are trademarks of Apple Inc., registered in the U.S. and other countries. They are used only to describe compatibility. Remind Me is not affiliated with or endorsed by Apple Inc.</p>
+      <p><a href="https://github.com/burkeholland/remind-me">Source</a> · <a href="https://github.com/burkeholland/remind-me/blob/main/THIRD-PARTY-NOTICES.md">Third-party notices</a></p>
+    </div>
+  </footer>
+
+  <script>
+    // Link the button to the right ZIP for this PC; falls back to the releases page.
+    (async () => {
+      try {
+        let arch = "x64";
+        const hints = navigator.userAgentData && await navigator.userAgentData.getHighEntropyValues(["architecture"]);
+        if (hints && hints.architecture === "arm") arch = "arm64";
+        const rel = await (await fetch("https://api.github.com/repos/burkeholland/remind-me/releases/latest")).json();
+        const zip = (rel.assets || []).find(a => a.name.endsWith(`-win-${arch}.zip`));
+        if (zip) {
+          const btn = document.getElementById("dl");
+          btn.href = zip.browser_download_url;
+          btn.textContent = `Download for Windows (${arch === "arm64" ? "ARM64" : "x64"})`;
+        }
+        if (rel.tag_name) document.getElementById("ver").textContent = rel.tag_name;
+      } catch {}
+    })();
+  </script>
+</body>
+</html>
