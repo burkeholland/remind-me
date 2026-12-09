@@ -350,10 +350,12 @@ public sealed partial class MainPage : Page
 
     private async void QuickAddBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter && !string.IsNullOrWhiteSpace(QuickAddBox.Text))
+        if (e.Key == VirtualKey.Enter &&
+            sender is TextBox quickAddBox &&
+            !string.IsNullOrWhiteSpace(quickAddBox.Text))
         {
             e.Handled = true;
-            ViewModel.QuickAddTitle = QuickAddBox.Text;
+            ViewModel.QuickAddTitle = quickAddBox.Text;
             await RunAsync(ViewModel.QuickAddAsync);
         }
     }

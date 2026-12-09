@@ -16,6 +16,8 @@ public sealed partial class MainWindow : Window
 {
     private readonly TrayIcon _tray;
     private readonly InputNonClientPointerSource _nonClientPointerSource;
+    private SizeInt32? _sizeBeforeCompactMode;
+    private bool _compactWindowActive;
     private bool _exiting;
 
     [DllImport("user32.dll")]
@@ -57,22 +59,27 @@ public sealed partial class MainWindow : Window
         {
             page.Notifications.ReminderActivated += OpenReminder;
             UpdatePinVisual(page.ViewModel.AlwaysOnTop);
-            UpdateSidebarToggle(page.ViewModel.CanUseApp);
+            UpdateSidebarToggle(page.ViewModel.CanUseApp, page.ViewModel.IsCompactMode);
             page.ViewModel.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == nameof(MainViewModel.CanUseApp))
                 {
-                    UpdateSidebarToggle(page.ViewModel.CanUseApp);
+                    UpdateSidebarToggle(page.ViewModel.CanUseApp, page.ViewModel.IsCompactMode);
                     return;
                 }
-                if (args.PropertyName != nameof(MainViewModel.AlwaysOnTop))
+                if (args.PropertyName == nameof(MainViewModel.IsCompactMode))
                 {
+                    UpdateCompactWindow(page.ViewModel.IsCompactMode);
+                    UpdateSidebarToggle(page.ViewModel.CanUseApp, page.ViewModel.IsCompactMode);
                     return;
                 }
-                UpdatePinVisual(page.ViewModel.AlwaysOnTop);
-                if (AppWindow.Presenter is OverlappedPresenter presenter)
+                if (args.PropertyName == nameof(MainViewModel.AlwaysOnTop))
                 {
-                    presenter.IsAlwaysOnTop = page.ViewModel.AlwaysOnTop;
+                    UpdatePinVisual(page.ViewModel.AlwaysOnTop);
+                    if (AppWindow.Presenter is OverlappedPresenter presenter)
+                    {
+                        presenter.IsAlwaysOnTop = page.ViewModel.AlwaysOnTop;
+                    }
                 }
             };
         }
@@ -95,8 +102,9 @@ public sealed partial class MainWindow : Window
         var scale = xamlRoot.RasterizationScale;
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
-            presenter.PreferredMinimumWidth = (int)Math.Ceiling(400 * scale);
-            presenter.PreferredMinimumHeight = (int)Math.Ceiling(560 * scale);
+            var compact = RootFrame.Content is MainPage page && page.ViewModel.IsCompactMode;
+            presenter.PreferredMinimumWidth = (int)Math.Ceiling((compact ? 320 : 400) * scale);
+            presenter.PreferredMinimumHeight = (int)Math.Ceiling((compact ? 400 : 560) * scale);
         }
         _nonClientPointerSource.SetRegionRects(
             NonClientRegionKind.Passthrough,
@@ -130,11 +138,37 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void UpdateSidebarToggle(bool visible)
+    private void UpdateSidebarToggle(bool visible, bool compact)
     {
         // The sign-in screen has no sidebar, so a hamburger there would do nothing.
-        SidebarToggleButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        SidebarToggleButton.Visibility = visible && !compact ? Visibility.Visible : Visibility.Collapsed;
         UpdateTitleBarInputRegions();
+    }
+
+    private void UpdateCompactWindow(bool compact)
+    {
+        if (_compactWindowActive == compact)
+        {
+            return;
+        }
+
+        if (compact)
+        {
+            _sizeBeforeCompactMode = AppWindow.Size;
+            _compactWindowActive = true;
+            UpdateTitleBarInputRegions();
+            ResizeToDips(340, 460);
+        }
+        else
+        {
+            _compactWindowActive = false;
+            UpdateTitleBarInputRegions();
+            if (_sizeBeforeCompactMode is { } size)
+            {
+                AppWindow.Resize(size);
+            }
+            _sizeBeforeCompactMode = null;
+        }
     }
 
     private void UpdatePinVisual(bool pinned)
@@ -194,6 +228,16 @@ public sealed partial class MainWindow : Window
             AppWindow.Resize(new SizeInt32(targetWidth, targetHeight));
         }
         AppWindow.MoveInZOrderAtTop();
+    }
+
+    private void ResizeToDips(int widthDips, int heightDips)
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var dpi = hwnd != IntPtr.Zero ? GetDpiForWindow(hwnd) : 96u;
+        var scale = dpi > 0 ? dpi / 96.0 : 1.0;
+        AppWindow.Resize(new SizeInt32(
+            (int)Math.Round(widthDips * scale),
+            (int)Math.Round(heightDips * scale)));
     }
 
     public void OpenReminder(string reminderId)

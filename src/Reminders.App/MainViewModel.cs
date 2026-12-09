@@ -27,6 +27,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _quickAddTitle = "";
     private string _viewFilter = "Today";
     private DateTime? _selectedWeekDate;
+    private string? _viewFilterBeforeCompactMode;
+    private ReminderList? _selectedListBeforeCompactMode;
+    private DateTime? _selectedWeekDateBeforeCompactMode;
     private bool _isSidebarCollapsed;
     private bool _isBusy;
     private bool _hasSyncError;
@@ -74,6 +77,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string ShortHeaderDate => ActiveHeaderDate.ToString("dddd, MMM d");
 
     public int TodayCount { get; private set; }
+    public string TodayCountText => TodayCount == 1 ? "1 left" : $"{TodayCount} left";
     public int ScheduledCount { get; private set; }
     public int FlaggedCount { get; private set; }
     public int CompletedCount { get; private set; }
@@ -263,7 +267,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (Set(ref _needsSignIn, value))
             {
-                OnPropertyChanged(nameof(CanUseApp));
+                NotifyAppVisibilityChanged();
             }
         }
     }
@@ -320,7 +324,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (Set(ref _isAuthenticated, value))
             {
-                OnPropertyChanged(nameof(CanUseApp));
+                NotifyAppVisibilityChanged();
                 NotifySyncStateChanged();
             }
         }
@@ -335,7 +339,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             {
                 OnPropertyChanged(nameof(SignInHeading));
                 OnPropertyChanged(nameof(SignInSubheading));
-                OnPropertyChanged(nameof(CanUseApp));
+                NotifyAppVisibilityChanged();
             }
         }
     }
@@ -343,6 +347,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanUseApp =>
         (IsAuthenticated && !_isLoadingFirstSync && !NeedsSignIn) ||
         (Lists.Count > 0 && !NeedsSignIn);
+    public bool IsCompactMode => AlwaysOnTop && CanUseApp;
+
+    private void NotifyAppVisibilityChanged()
+    {
+        OnPropertyChanged(nameof(CanUseApp));
+        OnPropertyChanged(nameof(IsCompactMode));
+    }
 
     public bool ShowCompleted
     {
@@ -376,9 +387,49 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             _settings.AlwaysOnTop = previous;
             OnPropertyChanged(nameof(AlwaysOnTop));
+            OnPropertyChanged(nameof(IsCompactMode));
             throw;
         }
+        await SetCompactViewAsync(enabled);
         OnPropertyChanged(nameof(AlwaysOnTop));
+        OnPropertyChanged(nameof(IsCompactMode));
+    }
+
+    private async Task SetCompactViewAsync(bool enabled)
+    {
+        if (enabled)
+        {
+            if (_viewFilterBeforeCompactMode is not null)
+            {
+                return;
+            }
+            _viewFilterBeforeCompactMode = _viewFilter;
+            _selectedListBeforeCompactMode = _selectedList;
+            _selectedWeekDateBeforeCompactMode = _selectedWeekDate;
+            _selectedList = null;
+            _selectedWeekDate = null;
+            _viewFilter = "Today";
+            SelectReminder(null);
+            OnPropertyChanged(nameof(SelectedList));
+        }
+        else if (_viewFilterBeforeCompactMode is not null)
+        {
+            _viewFilter = _viewFilterBeforeCompactMode;
+            _selectedList = _selectedListBeforeCompactMode;
+            _selectedWeekDate = _selectedWeekDateBeforeCompactMode;
+            _viewFilterBeforeCompactMode = null;
+            _selectedListBeforeCompactMode = null;
+            _selectedWeekDateBeforeCompactMode = null;
+            SelectReminder(null);
+            OnPropertyChanged(nameof(SelectedList));
+        }
+        else
+        {
+            return;
+        }
+
+        NotifyFilterStateChanged();
+        await RefreshFilteredAsync();
     }
 
     public ReminderList? SelectedList
@@ -454,6 +505,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         _settings = await AppSettings.LoadAsync();
         OnPropertyChanged(nameof(AlwaysOnTop));
+        OnPropertyChanged(nameof(IsCompactMode));
         Account = _settings.Username ?? "";
         RememberPassword = _settings.RememberPassword;
         _showCompleted = _settings.ShowCompleted;
@@ -611,7 +663,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         finally
         {
             _isLoadingFirstSync = false;
-            OnPropertyChanged(nameof(CanUseApp));
+            NotifyAppVisibilityChanged();
         }
     }
 
@@ -649,7 +701,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     if (_isLoadingFirstSync)
                     {
                         _isLoadingFirstSync = false;
-                        OnPropertyChanged(nameof(CanUseApp));
+                        NotifyAppVisibilityChanged();
                     }
                     Status = $"Loading older reminders... {cached:N0} so far.";
                 }, timeout.Token);
@@ -1120,7 +1172,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Lists.Clear();
         Reminders.Clear();
         SelectReminder(null);
-        OnPropertyChanged(nameof(CanUseApp));
+        NotifyAppVisibilityChanged();
         Status = "Signed out. The remembered password, session, and local cache were removed.";
     }
 
@@ -1319,7 +1371,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             SelectedList = Lists.FirstOrDefault();
         }
         await RefreshFilteredAsync();
-        OnPropertyChanged(nameof(CanUseApp));
+        NotifyAppVisibilityChanged();
     }
 
     private async Task RefreshFilteredAsync()
@@ -1455,6 +1507,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
 
         OnPropertyChanged(nameof(TodayCount));
+        OnPropertyChanged(nameof(TodayCountText));
         OnPropertyChanged(nameof(ScheduledCount));
         OnPropertyChanged(nameof(FlaggedCount));
         OnPropertyChanged(nameof(CompletedCount));

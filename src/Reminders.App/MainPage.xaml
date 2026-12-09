@@ -688,6 +688,7 @@
             Visibility="{x:Bind ViewModel.CanUseApp, Mode=OneWay, Converter={StaticResource Visible}}">
             <NavigationView
                 x:Name="NavigationPane"
+                Visibility="{x:Bind ViewModel.IsCompactMode, Mode=OneWay, Converter={StaticResource Hidden}}"
                 PaneDisplayMode="Auto"
                 CompactModeThresholdWidth="1100"
                 ExpandedModeThresholdWidth="1100"
@@ -1428,6 +1429,123 @@
                 </Grid>
             </Border>
             </NavigationView>
+        </Grid>
+
+        <!-- Pinned mini list -->
+        <Grid
+            Padding="6,0,6,6"
+            Visibility="{x:Bind ViewModel.IsCompactMode, Mode=OneWay, Converter={StaticResource Visible}}">
+            <Border
+                Padding="10,8,10,8"
+                Background="White"
+                BorderBrush="#E2E8F0"
+                BorderThickness="1"
+                CornerRadius="10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid
+                        Margin="2,0,2,6"
+                        ColumnSpacing="8"
+                        VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="20"
+                            FontWeight="Bold"
+                            Foreground="#2563EB"
+                            Text="Today" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Margin="0,3,0,0"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="#64748B"
+                            Text="{x:Bind ViewModel.HeaderSubtitle, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                        <Border
+                            Grid.Column="2"
+                            Padding="8,3"
+                            Background="#EFF6FF"
+                            CornerRadius="10">
+                            <TextBlock
+                                FontSize="11"
+                                FontWeight="SemiBold"
+                                Foreground="#2563EB"
+                                Text="{x:Bind ViewModel.TodayCountText, Mode=OneWay}" />
+                        </Border>
+                    </Grid>
+
+                    <ScrollView
+                        Grid.Row="1"
+                        VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock
+                                Margin="4,12"
+                                FontSize="13"
+                                Foreground="#94A3B8"
+                                Text="Nothing due today."
+                                Visibility="{x:Bind ViewModel.HasNoActiveReminders, Mode=OneWay, Converter={StaticResource Visible}}" />
+                            <ItemsControl
+                                ItemTemplate="{StaticResource ActiveReminderRowTemplate}"
+                                ItemsSource="{x:Bind ViewModel.ActiveReminders, Mode=OneWay}" />
+                        </StackPanel>
+                    </ScrollView>
+
+                    <Border
+                        Grid.Row="2"
+                        Height="38"
+                        Margin="0,8,0,0"
+                        Padding="10,0"
+                        Background="#F8FAFC"
+                        BorderBrush="#E2E8F0"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="17"
+                                FontWeight="SemiBold"
+                                Foreground="#2563EB"
+                                Text="＋" />
+                            <TextBox
+                                x:Name="CompactQuickAddBox"
+                                Grid.Column="1"
+                                MinHeight="0"
+                                Padding="0,6"
+                                VerticalAlignment="Center"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                FontSize="13"
+                                Foreground="#0F172A"
+                                KeyDown="QuickAddBox_KeyDown"
+                                AutomationProperties.Name="New reminder"
+                                ToolTipService.ToolTip="Press Enter to save"
+                                PlaceholderText="Add a reminder..."
+                                Text="{x:Bind ViewModel.QuickAddTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                <TextBox.Resources>
+                                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                </TextBox.Resources>
+                            </TextBox>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </Page>
