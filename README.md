@@ -46,6 +46,8 @@ in the download or transferred between machines.
 - Background refresh while the app or tray process is running
 - Notifications for timed reminders that become due during the current app run
 - Collapsible sidebar and responsive layout, down to 400 by 560 logical pixels
+- Pin the window on top to switch to a compact Today list with quick add;
+  unpin to return to the full view
 
 Shared lists, list management, attachments, subtasks, location triggers,
 recurrence editing, and unreadable CRDT text are not supported for editing.

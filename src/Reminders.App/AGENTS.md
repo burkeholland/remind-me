@@ -3,6 +3,13 @@
 This is a WinUI 3 app built with the
 [Windows App SDK](https://learn.microsoft.com/windows/apps/windows-app-sdk/).
 
+The app is unpackaged (`WindowsPackageType` is `None`, with no
+`Package.appxmanifest`). Releases are portable ZIPs built by
+`scripts\Build-Release.ps1`, not MSIX packages, so the MSIX packaging, signing,
+and package-identity commands below don't apply unless the project is changed
+to a packaged app. See the repository README for the build, worker setup, and
+test commands.
+
 ## Use the WinApp CLI
 
 The [WinApp CLI](https://github.com/microsoft/WinAppCli) handles the
