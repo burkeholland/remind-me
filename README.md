@@ -16,7 +16,10 @@ Download a ZIP from [Releases](https://github.com/burkeholland/remind-me/release
 | Intel or AMD | `RemindMe-<version>-win-x64.zip` |
 | Snapdragon / ARM64 | `RemindMe-<version>-win-arm64.zip` |
 
-1. Use Windows 11 24H2 or newer.
+1. Use Windows 11 24H2 or newer. This is the supported version. The project
+   technically targets Windows 10 version 1809 (build 17763) and later, but
+   older versions aren't supported. The ARM64 download needs Windows 11, because
+   Windows 10 on ARM can't run the x64 worker.
 2. Extract **the entire ZIP** into a folder you want to keep.
 3. Open `RemindMe\Reminders.App.exe`.
 4. Sign in to your Apple account in the app, then enter Apple's verification code.
